@@ -1,0 +1,11 @@
+# Libraries available to pipeline code inside the sandbox. Pinned so every
+# run, and every benchmark result, uses exactly the same versions.
+numpy==2.3.5
+pandas==2.3.3
+pyarrow==22.0.0
+scikit-learn==1.7.2
+scipy==1.16.3
+lightgbm==4.6.0
+xgboost==3.1.2
+catboost==1.2.8
+optuna==4.6.0

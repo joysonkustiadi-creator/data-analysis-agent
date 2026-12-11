@@ -1,0 +1,20 @@
+# Sandbox image for running pipeline code (including LLM-written code).
+# Build once:   docker build -t dsagent-sandbox:0.1 -f docker/Dockerfile.sandbox docker
+#
+# At run time the container has no network, a read-only filesystem and
+# CPU/RAM limits (see dsagent/executors.py), so every library a pipeline may
+# use must be installed here. Nothing can be pip-installed later.
+FROM python:3.11-slim
+
+# libgomp1: OpenMP runtime needed by LightGBM and XGBoost
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-sandbox.txt /tmp/requirements-sandbox.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-sandbox.txt && rm /tmp/requirements-sandbox.txt
+
+# Run as an unprivileged user.
+RUN useradd --create-home --uid 1000 sandbox
+USER sandbox
+WORKDIR /sandbox

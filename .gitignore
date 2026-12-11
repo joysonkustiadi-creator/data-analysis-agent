@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# run outputs and local data
+runs/
+data/
+
+# secrets (week 2 onwards)
+.env

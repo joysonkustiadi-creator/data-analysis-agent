@@ -1,0 +1,31 @@
+"""Global defaults and hard limits for the harness."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+# Name of the (encoded) target column inside every file that a sandbox sees.
+TARGET_COL = "__target__"
+
+# Default experiment settings.
+DEFAULT_SEED = 42
+DEFAULT_HOLDOUT_FRAC = 0.2
+DEFAULT_N_FOLDS = 5
+
+# Docker image used by DockerExecutor (built from docker/Dockerfile.sandbox).
+DOCKER_IMAGE = "dsagent-sandbox:0.1"
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Hard limits that keep a run cheap and predictable on a laptop."""
+
+    max_file_mb: float = 100.0
+    max_rows: int = 200_000
+    max_cols: int = 500
+    min_rows: int = 50
+    max_classes: int = 100
+    eval_timeout_s: int = 300
+
+
+DEFAULT_LIMITS = Limits()
