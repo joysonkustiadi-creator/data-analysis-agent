@@ -52,3 +52,25 @@ def build_pipeline(task):
 '''
 
 BASELINES = {"dummy": DUMMY, "lightgbm": LIGHTGBM}
+
+
+def run_baselines(store, executor, log=print) -> dict:
+    """Evaluate every baseline and make the best one the starting point."""
+    from .evaluate import evaluate_cv
+
+    results = {}
+    for name, code in BASELINES.items():
+        path = store.save_pipeline(f"baseline_{name}", code)
+        r = evaluate_cv(store, code, executor, label=f"baseline_{name}")
+        results[name] = (r, path)
+        log(f"{name:10s} {r.summary()}")
+        if r.ok:
+            log(f"{'':10s} folds: {'  '.join(f'{s:.4f}' for s in r.fold_scores)}   ({r.duration_s:.1f}s)")
+        elif r.traceback_tail:
+            log(r.traceback_tail)
+    ok = [(r, p) for r, p in results.values() if r.ok]
+    if ok:
+        sign = 1 if ok[0][0].greater_is_better else -1
+        r, p = max(ok, key=lambda rp: sign * rp[0].mean)
+        store.set_best(r, p)
+    return results

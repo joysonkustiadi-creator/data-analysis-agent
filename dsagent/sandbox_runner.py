@@ -20,7 +20,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import sys
+import tempfile
 import time
 import traceback
 from pathlib import Path
@@ -29,6 +31,31 @@ import numpy as np
 import pandas as pd
 
 TARGET = "__target__"
+VERSIONED = ["numpy", "pandas", "scikit-learn", "scipy", "lightgbm", "xgboost", "catboost"]
+
+
+def _versions() -> dict:
+    from importlib.metadata import PackageNotFoundError, version
+
+    out = {}
+    for name in VERSIONED:
+        try:
+            out[name] = version(name)
+        except PackageNotFoundError:
+            pass
+    return out
+
+
+def _features(df: pd.DataFrame, task: dict) -> pd.DataFrame:
+    """Only the feature columns reach the pipeline: never IDs, group keys or constants."""
+    missing = [c for c in task["features"] if c not in df.columns]
+    if missing:
+        raise KeyError(f"input is missing feature columns {missing}")
+    X = df[task["features"]].copy()
+    # Same dtypes on every pandas version: text-like columns as plain object (str + NaN).
+    for c in task["columns"]["categorical"] + task["columns"]["text"]:
+        X[c] = X[c].astype(object)
+    return X
 
 
 def _load_pipeline_module(path: Path):
@@ -69,8 +96,11 @@ def _predict(est, X: pd.DataFrame, task: dict) -> dict[str, np.ndarray]:
 
 
 def run(in_dir: Path, out_dir: Path, mode: str) -> dict:
-    result: dict = {"status": "error", "mode": mode, "stage": "start", "timings": {}}
+    result: dict = {"status": "error", "mode": mode, "stage": "start", "timings": {}, "versions": _versions()}
     t0 = time.perf_counter()
+    # Libraries such as CatBoost write log folders into the working directory. Give them a
+    # private, writable scratch folder (the sandbox's own folders are read-only).
+    os.chdir(tempfile.mkdtemp(prefix="dsagent-work-"))
     try:
         result["stage"] = "load_task"
         task = json.loads((in_dir / "task.json").read_text(encoding="utf-8"))
@@ -81,7 +111,7 @@ def run(in_dir: Path, out_dir: Path, mode: str) -> dict:
         result["stage"] = "load_data"
         train = pd.read_parquet(in_dir / "train.parquet")
         y = train.pop(TARGET).to_numpy()
-        X = train
+        X = _features(train, task)
 
         if mode == "cv":
             folds = json.loads((in_dir / "folds.json").read_text(encoding="utf-8"))
@@ -111,7 +141,7 @@ def run(in_dir: Path, out_dir: Path, mode: str) -> dict:
             est.fit(X, y)
             result["timings"]["fit"] = round(time.perf_counter() - t, 3)
             result["stage"] = "predict"
-            Xp = pd.read_parquet(in_dir / "predict.parquet")
+            Xp = _features(pd.read_parquet(in_dir / "predict.parquet"), task)
             part = pd.DataFrame(_predict(est, Xp, task))
             part.insert(0, "row", np.arange(len(Xp)))
             result["stage"] = "write_output"

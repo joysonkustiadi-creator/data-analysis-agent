@@ -1,0 +1,104 @@
+"""Parse an LLM reply into a proposal and check its code before running it.
+
+The static check is NOT the security boundary (the Docker sandbox is). It
+exists to catch obvious mistakes early, so a bad proposal costs one cheap LLM
+round-trip instead of a sandbox evaluation from the budget.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import re
+from dataclasses import dataclass, field
+
+ALLOWED_MODULES = {
+    # data science stack available in the sandbox image
+    "numpy", "pandas", "scipy", "sklearn", "lightgbm", "xgboost", "catboost",
+    # harmless standard library
+    "math", "re", "itertools", "functools", "collections", "dataclasses", "typing",
+    "warnings", "statistics", "numbers", "copy", "operator", "enum", "abc", "__future__",
+}
+FORBIDDEN_CALLS = {"open", "exec", "eval", "compile", "__import__", "input", "breakpoint", "globals", "vars"}
+
+_TAG = r"<{0}>\s*(.*?)\s*</{0}>"
+_FENCE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
+
+
+@dataclass
+class Proposal:
+    hypothesis: str
+    rationale: str
+    code: str
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+    @property
+    def code_hash(self) -> str:
+        normalized = "\n".join(line.rstrip() for line in self.code.strip().splitlines())
+        return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+
+
+_TEMPLATE_ECHO = re.compile(r"^(one sentence|one or two sentences)\s*[:\-]\s*", re.I)
+
+
+def _tag(text: str, name: str) -> str:
+    m = re.search(_TAG.format(name), text, re.S | re.I)
+    return _TEMPLATE_ECHO.sub("", m.group(1).strip()) if m else ""
+
+
+def extract_code(text: str) -> str:
+    block = _tag(text, "code") or text
+    fences = _FENCE.findall(block)
+    if fences:
+        return max(fences, key=len).strip() + "\n"
+    if _tag(text, "code"):
+        return block.strip() + "\n"
+    return ""
+
+
+def parse_reply(text: str) -> Proposal:
+    hypothesis = " ".join(_tag(text, "hypothesis").split())
+    rationale = " ".join(_tag(text, "rationale").split())
+    code = extract_code(text)
+    p = Proposal(hypothesis, rationale, code)
+    if not code:
+        p.problems.append("no code found: put the complete pipeline.py inside <code> ```python ... ``` </code>")
+    else:
+        p.problems.extend(check_code(code))
+    if not hypothesis:
+        p.problems.append("missing <hypothesis>: state in one sentence what you changed and why")
+    return p
+
+
+def check_code(code: str) -> list[str]:
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as e:
+        return [f"syntax error on line {e.lineno}: {e.msg}"]
+    problems: list[str] = []
+
+    builds = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "build_pipeline"]
+    if not builds:
+        problems.append("the file must define a top-level function build_pipeline(task)")
+    elif not builds[0].args.args:
+        problems.append("build_pipeline must accept one argument: task")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            mods = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            mods = [node.module or ""] if node.level == 0 else ["<relative import>"]
+        else:
+            mods = []
+        for mod in mods:
+            if mod.split(".")[0] not in ALLOWED_MODULES:
+                problems.append(f"import of {mod!r} is not allowed (allowed: {', '.join(sorted(ALLOWED_MODULES))})")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
+            problems.append(f"call to {node.func.id}() is not allowed")
+        if isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr not in ("__init__", "__name__"):
+            problems.append(f"dunder attribute access {node.attr!r} is not allowed")
+    return sorted(set(problems))

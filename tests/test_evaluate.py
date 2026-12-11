@@ -138,3 +138,85 @@ def test_submission_formats(tmp_path, local):
     score_holdout(acc, LIGHTGBM, local, n_boot=50)
     sub = pd.read_csv(predict_test(acc, LIGHTGBM, local))
     assert set(sub["churn"]) <= {"yes", "no"}  # decoded labels, not class ids
+
+
+ONLY_FEATURES = '''
+from sklearn.dummy import DummyClassifier
+class Check(DummyClassifier):
+    def fit(self, X, y):
+        assert list(X.columns) == TASK["features"], list(X.columns)
+        assert "customer_id" not in X.columns
+        return super().fit(X, y)
+def build_pipeline(task):
+    global TASK
+    TASK = task
+    return Check(strategy="prior")
+'''
+
+WRITES_TO_CWD = '''
+from pathlib import Path
+from sklearn.dummy import DummyClassifier
+class Logger(DummyClassifier):
+    def fit(self, X, y):
+        Path("model_info").mkdir(exist_ok=True)          # like CatBoost's catboost_info
+        Path("model_info/log.txt").write_text("training")
+        return super().fit(X, y)
+def build_pipeline(task):
+    return Logger(strategy="prior")
+'''
+
+CATBOOST_LIKE_THE_LLM = '''
+import numpy as np
+import pandas as pd
+from catboost import CatBoostClassifier
+from sklearn.base import BaseEstimator, ClassifierMixin
+
+class CatModel(BaseEstimator, ClassifierMixin):
+    def __init__(self, cat_cols=None, seed=0):
+        self.cat_cols = cat_cols
+        self.seed = seed
+    def _prep(self, X):
+        X = X.copy()
+        for c in self.cat_cols:
+            X[c] = X[c].fillna("missing").astype(str)
+        for c in X.columns:
+            if pd.api.types.is_datetime64_any_dtype(X[c]):
+                X[c] = (X[c] - pd.Timestamp("2000-01-01")).dt.days
+        return X
+    def fit(self, X, y):
+        self.m_ = CatBoostClassifier(iterations=50, random_seed=self.seed, verbose=0, thread_count=1)
+        self.m_.fit(self._prep(X), y, cat_features=self.cat_cols)   # default writes catboost_info/
+        self.classes_ = self.m_.classes_
+        return self
+    def predict_proba(self, X):
+        return self.m_.predict_proba(self._prep(X))
+    def predict(self, X):
+        return self.predict_proba(X).argmax(1)
+
+def build_pipeline(task):
+    return CatModel(cat_cols=task["columns"]["categorical"], seed=task["seed"])
+'''
+
+
+def test_pipeline_receives_only_feature_columns(churn_store, local):
+    r = evaluate_cv(churn_store, ONLY_FEATURES, local)
+    assert r.ok, (r.error, r.traceback_tail)
+
+
+def test_pipeline_may_write_to_its_working_folder(churn_store, local):
+    r = evaluate_cv(churn_store, WRITES_TO_CWD, local)
+    assert r.ok, (r.error, r.traceback_tail)
+    assert not list((churn_store.evals_dir / r.eval_id / "in").glob("model_info"))
+
+
+def test_sandbox_versions_are_recorded(churn_store, local):
+    evaluate_cv(churn_store, DUMMY, local)
+    v = churn_store.state["sandbox_versions"]
+    assert "scikit-learn" in v and "pandas" in v
+
+
+def test_catboost_pipeline_written_like_the_llm(churn_store, local):
+    pytest.importorskip("catboost")
+    r = evaluate_cv(churn_store, CATBOOST_LIKE_THE_LLM, local)
+    assert r.ok, (r.error, r.traceback_tail)
+    assert r.mean > 0.6

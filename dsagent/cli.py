@@ -5,6 +5,8 @@
     python -m dsagent eval      --run runs/<id> --pipeline my_pipeline.py
     python -m dsagent holdout   --run runs/<id>            (once per run)
     python -m dsagent predict   --run runs/<id>            (writes submission.csv)
+    python -m dsagent agent     --run runs/<id> [--llm groq,gemini] [--max-evals 10]
+    python -m dsagent llm-check [--llm mistral,gemini,groq]
     python -m dsagent show      --run runs/<id>
     python -m dsagent check-docker
 """
@@ -15,8 +17,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from .baselines import BASELINES
+from .baselines import run_baselines
 from .compare import decide
+from .env import load_env
 from .config import DEFAULT_HOLDOUT_FRAC, DEFAULT_N_FOLDS, DEFAULT_SEED
 from .evaluate import EvalResult, evaluate_cv, predict_test, score_holdout
 from .executors import DockerExecutor, Executor, get_executor
@@ -36,25 +39,6 @@ def _executor(a) -> Executor:
     else:
         print("note: the local executor is NOT a sandbox; use it only for code you trust.\n")
     return ex
-
-
-def _save_pipeline(store: RunStore, name: str, code: str) -> Path:
-    d = store.root / "pipelines"
-    d.mkdir(exist_ok=True)
-    p = d / f"{name}.py"
-    p.write_text(code, encoding="utf-8")
-    return p
-
-
-def _set_best(store: RunStore, result: EvalResult, pipeline_path: Path) -> None:
-    store.update_state(best={"result": result.to_dict(), "pipeline": str(pipeline_path.relative_to(store.root))})
-
-
-def _best(store: RunStore) -> tuple[EvalResult, Path] | None:
-    b = store.state.get("best")
-    if not b:
-        return None
-    return EvalResult(**b["result"]), store.root / b["pipeline"]
 
 
 def _read_code(path: str) -> str:
@@ -99,23 +83,10 @@ def cmd_init(a) -> None:
 
 def cmd_baseline(a) -> None:
     store = RunStore(a.run)
-    ex = _executor(a)
-    results = {}
-    for name, code in BASELINES.items():
-        path = _save_pipeline(store, f"baseline_{name}", code)
-        r = evaluate_cv(store, code, ex, label=f"baseline_{name}")
-        results[name] = (r, path)
-        print(f"{name:10s} {r.summary()}")
-        if r.ok:
-            print(f"{'':10s} folds: {_fmt_scores(r)}   ({r.duration_s:.1f}s)")
-        elif r.traceback_tail:
-            print(r.traceback_tail)
-    ok = [(r, p) for r, p in results.values() if r.ok]
-    if ok:
-        better = (lambda r: r.mean) if ok[0][0].greater_is_better else (lambda r: -r.mean)
-        r, p = max(ok, key=lambda rp: better(rp[0]))
-        _set_best(store, r, p)
-        print(f"\ncurrent best: {r.label} ({r.metric} {r.mean:.4f})")
+    run_baselines(store, _executor(a))
+    best = store.get_best()
+    if best:
+        print(f"\ncurrent best: {best[0].label} ({best[0].metric} {best[0].mean:.4f})")
 
 
 def cmd_eval(a) -> None:
@@ -130,9 +101,9 @@ def cmd_eval(a) -> None:
             print(r.traceback_tail)
         sys.exit(1)
     print(f"folds: {_fmt_scores(r)}   ({r.duration_s:.1f}s)")
-    current = _best(store)
+    current = store.get_best()
     if current is None:
-        _set_best(store, r, _save_pipeline(store, label, code))
+        store.set_best(r, store.save_pipeline(label, code))
         print("no previous best; this is now the best pipeline")
         return
     best, _ = current
@@ -140,14 +111,14 @@ def cmd_eval(a) -> None:
     print(f"vs best ({best.label}, {best.mean:.4f}): {'KEEP' if d.keep else 'REVERT'} - {d.reason}")
     store.log({"event": "decision", "candidate": r.eval_id, "best": best.eval_id, **d.to_dict()})
     if d.keep and not a.no_update:
-        _set_best(store, r, _save_pipeline(store, label, code))
+        store.set_best(r, store.save_pipeline(label, code))
         print("best pipeline updated")
 
 
 def cmd_holdout(a) -> None:
     store = RunStore(a.run)
     ex = _executor(a)
-    current = _best(store)
+    current = store.get_best()
     if a.pipeline:
         code, cv_mean = _read_code(a.pipeline), None
     elif current:
@@ -174,7 +145,7 @@ def cmd_holdout(a) -> None:
 def cmd_predict(a) -> None:
     store = RunStore(a.run)
     ex = _executor(a)
-    current = _best(store)
+    current = store.get_best()
     if a.pipeline:
         code = _read_code(a.pipeline)
     elif current:
@@ -193,16 +164,98 @@ def cmd_show(a) -> None:
     s = store.state
     print(f"run {store.run_id}: {store.spec.task_type}, metric {store.spec.metric}")
     for rec in store.read_log():
-        if rec["event"] == "eval_cv":
+        if rec["event"] == "eval_cv" and str(rec.get("label", "")).startswith("baseline_"):
             res = f"{rec['mean']:.4f} ± {rec['std']:.4f}" if rec["status"] == "ok" else rec["status"]
-            print(f"  {rec['time']}  cv       {rec['label'] or rec['eval_id']:28s} {res}")
-        elif rec["event"] == "decision":
-            print(f"  {rec['time']}  decision {'KEEP' if rec['keep'] else 'REVERT':28s} {rec['reason']}")
-        elif rec["event"] == "holdout" and rec["status"] == "ok":
-            print(f"  {rec['time']}  holdout  {'':28s} {rec['score']:.4f}")
+            print(f"  baseline  {rec['label'][9:]:12s} {res}")
+        elif rec["event"] == "eval_cv" and not str(rec.get("label", "")).startswith("iter"):
+            res = f"{rec['mean']:.4f} ± {rec['std']:.4f}" if rec["status"] == "ok" else rec["status"]
+            print(f"  eval      {rec['label'] or rec['eval_id']:12s} {res}")
+    rows = store.rows("iterations")
+    if rows:
+        print("  agent experiments:")
+    for r in rows:
+        tag = f"{r['iteration']}.{r['attempt']}"
+        if r["decision"] in ("keep", "revert"):
+            res = f"{r['mean']:.4f} {r['decision'].upper()}"
+        else:
+            res = (r["status"] or "").upper()
+        print(f"   {tag:>5} {res:14s} {(r['hypothesis'] or '')[:90]}")
+    calls = store.rows("llm_calls")
+    if calls:
+        live = [c for c in calls if c["provider"] and not c["cached"]]
+        cached = [c for c in calls if c["cached"]]
+        toks = sum((c["input_tokens"] or 0) + (c["output_tokens"] or 0) for c in live)
+        errs = [c for c in calls if c["error"]]
+        print(f"  LLM: {len(live)} live calls ({toks:,} tokens), {len(cached)} from cache, {len(errs)} errors")
+    for rec in store.read_log():
+        if rec["event"] == "holdout" and rec["status"] == "ok":
+            print(f"  holdout   {rec['score']:.4f}")
     if s.get("best"):
-        print(f"best: {s['best']['result']['label']} -> {s['best']['pipeline']}")
+        print(f"best: {s['best']['result']['label']} ({s['best']['result']['mean']:.4f}) -> {s['best']['pipeline']}")
     print(f"holdout scored: {s['holdout_scored']}")
+
+
+def cmd_agent(a) -> None:
+    from .agent import Agent, AgentConfig
+    from .llm import LLMCache, LLMClient, parse_chain
+
+    store = RunStore(a.run)
+    if a.executor == "local" and not a.unsafe_local:
+        sys.exit("error: LLM-written code must run in the Docker sandbox. "
+                 "Use --executor docker (or --unsafe-local for testing only).")
+    ex = _executor(a)
+    try:
+        chain = parse_chain(a.llm)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+    llm = LLMClient(chain, cache=LLMCache(a.cache), mode=a.cache_mode)
+    cfg = AgentConfig(max_evals=a.max_evals, patience=a.patience, time_limit_s=a.time_limit * 60,
+                      max_tokens=a.max_tokens, eval_timeout_s=a.eval_timeout)
+    print(f"LLM chain: {', '.join(map(str, chain))}   cache: {a.cache} ({a.cache_mode})")
+    try:
+        agent = Agent(store, llm, ex, cfg, allow_unsafe_local=a.unsafe_local)
+    except ValueError as e:
+        sys.exit(f"error: {e}. Use --executor docker (or --unsafe-local for testing only).")
+    summary = agent.run()
+    print()
+    print(f"stopped: {summary.stop_reason}   ideas: {summary.ideas}   evaluations: {summary.evals_used}   "
+          f"kept: {summary.kept}")
+    if summary.best_mean is not None and summary.start_mean is not None:
+        print(f"best: {summary.best_label} {summary.best_mean:.4f}   (started at {summary.start_label} "
+              f"{summary.start_mean:.4f})")
+    print(f"LLM: {summary.llm_live_calls} live calls, {summary.llm_tokens:,} tokens; {summary.elapsed_s:.0f}s")
+    if summary.stop_reason == "llm_unavailable":
+        print("! every provider failed; run `python -m dsagent llm-check` to see why")
+    print(f"next: python -m dsagent holdout --run {store.root}")
+
+
+def cmd_llm_check(a) -> None:
+    from .llm import LLMClient, OpenAICompatBackend, PROVIDERS, LLMError, parse_chain
+
+    try:
+        chain = parse_chain(a.llm)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+    ok_any = False
+    for spec in chain:
+        cfg = PROVIDERS[spec.provider]
+        print(f"{spec}")
+        if not cfg.api_key():
+            print(f"   no key: add {cfg.key_env}=... to .env")
+            continue
+        try:
+            backend = OpenAICompatBackend(cfg)
+            if a.list_models:
+                models = backend.list_models()
+                print(f"   models: {', '.join(models[:40])}{' ...' if len(models) > 40 else ''}")
+            client = LLMClient([spec], backends={spec.provider: backend}, mode="live", max_retries=1)
+            r = client.chat([{"role": "user", "content": "Reply with exactly: OK"}], max_tokens=200)
+            print(f"   ok: replied {r.text.strip()[:40]!r} in {r.latency_s:.1f}s "
+                  f"({r.input_tokens} in / {r.output_tokens} out tokens)")
+            ok_any = True
+        except LLMError as e:
+            print(f"   FAILED: {str(e)[:300]}")
+    sys.exit(0 if ok_any else 1)
 
 
 def cmd_check_docker(a) -> None:
@@ -215,7 +268,7 @@ def cmd_check_docker(a) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="dsagent", description="Data Analysis Agent harness (week 1)")
+    p = argparse.ArgumentParser(prog="dsagent", description="Data Analysis Agent")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     i = sub.add_parser("init", help="validate data, carve holdout, fix folds")
@@ -254,6 +307,22 @@ def build_parser() -> argparse.ArgumentParser:
     pr = with_run(sub, "predict", "refit on all rows and write submission.csv", cmd_predict, pipeline=True)
     pr.add_argument("--out")
 
+    ag = with_run(sub, "agent", "run the LLM improve loop", cmd_agent)
+    ag.add_argument("--llm", default="groq,gemini", help="provider chain, e.g. groq,gemini:gemini-3.5-flash")
+    ag.add_argument("--max-evals", type=int, default=10)
+    ag.add_argument("--patience", type=int, default=3)
+    ag.add_argument("--time-limit", type=float, default=30, help="minutes")
+    ag.add_argument("--max-tokens", type=int, default=400_000, help="live LLM token budget")
+    ag.add_argument("--eval-timeout", type=int, default=300, help="seconds per evaluation")
+    ag.add_argument("--cache", default="cache/llm_cache.sqlite")
+    ag.add_argument("--cache-mode", default="auto", choices=["auto", "replay", "live"])
+    ag.add_argument("--unsafe-local", action="store_true", help="allow the local executor (testing only)")
+
+    lc = sub.add_parser("llm-check", help="check API keys and models with a tiny request")
+    lc.add_argument("--llm", default="mistral,gemini,groq")
+    lc.add_argument("--list-models", action="store_true")
+    lc.set_defaults(func=cmd_llm_check)
+
     s = sub.add_parser("show", help="print the experiment log of a run")
     s.add_argument("--run", required=True)
     s.set_defaults(func=cmd_show)
@@ -264,6 +333,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> None:
+    load_env(".env")
     args = build_parser().parse_args(argv)
     args.func(args)
 

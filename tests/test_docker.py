@@ -76,3 +76,18 @@ def test_docker_blocks_network_and_writes(churn_store):
     for code in (NETWORK_PROBE, WRITE_PROBE):
         r = evaluate_cv(churn_store, code, dock)
         assert r.ok, (r.error, r.traceback_tail, r.stderr_tail)
+
+
+@docker_only
+@pytest.mark.docker
+def test_docker_runs_llm_style_pipelines(churn_store):
+    from .test_evaluate import CATBOOST_LIKE_THE_LLM, ONLY_FEATURES, WRITES_TO_CWD
+
+    dock = DockerExecutor(cpus=1, memory="2g")
+    for code in (ONLY_FEATURES, WRITES_TO_CWD):
+        r = evaluate_cv(churn_store, code, dock)
+        assert r.ok, (r.error, r.traceback_tail, r.stderr_tail)
+    r = evaluate_cv(churn_store, CATBOOST_LIKE_THE_LLM, dock)
+    if r.error and "No module named 'catboost'" in r.error:
+        pytest.skip("this sandbox image has no CatBoost")
+    assert r.ok, (r.error, r.traceback_tail)

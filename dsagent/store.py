@@ -14,13 +14,15 @@
         task.json        public task view (no data)
       evals/<eval_id>/in    fresh copy of shared files + pipeline.py
       evals/<eval_id>/out   whatever the sandbox wrote
-      experiments.jsonl     one line per evaluation
+      pipelines/            saved pipeline files (baselines, current best)
+      run.db                SQLite: events, LLM calls, agent iterations
 """
 
 from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -172,13 +174,81 @@ class RunStore:
         for name in names:
             shutil.copy2(self.shared_dir / name, in_dir / name)
 
+    # -- run database ---------------------------------------------------------------
+    @property
+    def db_path(self) -> Path:
+        return self.root / "run.db"
+
+    def db(self) -> sqlite3.Connection:
+        """Open the run database (created on first use). Use as a context manager."""
+        conn = sqlite3.connect(self.db_path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        conn.executescript(_SCHEMA)
+        return conn
+
     def log(self, record: dict[str, Any]) -> None:
-        record = {"time": _now(), **record}
-        with open(self.root / "experiments.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, default=str) + "\n")
+        record = dict(record)
+        event = record.pop("event", "event")
+        with self.db() as c:
+            c.execute("INSERT INTO events (time, event, payload) VALUES (?,?,?)",
+                      (_now(), event, json.dumps(record, default=str)))
 
     def read_log(self) -> list[dict[str, Any]]:
-        p = self.root / "experiments.jsonl"
-        if not p.exists():
+        if not self.db_path.exists():
             return []
-        return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+        with self.db() as c:
+            rows = c.execute("SELECT time, event, payload FROM events ORDER BY id").fetchall()
+        return [{"time": r["time"], "event": r["event"], **json.loads(r["payload"])} for r in rows]
+
+    def insert(self, table: str, **row: Any) -> int:
+        if table not in ("llm_calls", "iterations"):
+            raise ValueError(table)
+        row = {k: (json.dumps(v) if isinstance(v, (list, dict)) else v) for k, v in row.items()}
+        row.setdefault("time", _now())
+        cols = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
+        with self.db() as c:
+            return c.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(row.values())).lastrowid
+
+    def rows(self, table: str) -> list[dict[str, Any]]:
+        if table not in ("llm_calls", "iterations", "events"):
+            raise ValueError(table)
+        if not self.db_path.exists():
+            return []
+        with self.db() as c:
+            return [dict(r) for r in c.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()]
+
+    # -- best pipeline -----------------------------------------------------------------
+    def save_pipeline(self, name: str, code: str) -> Path:
+        d = self.root / "pipelines"
+        d.mkdir(exist_ok=True)
+        p = d / f"{name}.py"
+        p.write_text(code, encoding="utf-8")
+        return p
+
+    def set_best(self, result: Any, pipeline_path: Path) -> None:
+        self.update_state(best={"result": result.to_dict(),
+                                "pipeline": pipeline_path.relative_to(self.root).as_posix()})
+
+    def get_best(self) -> Optional[tuple[Any, Path]]:
+        """(EvalResult, pipeline path) of the current best, or None."""
+        from .evaluate import EvalResult
+
+        b = self.state.get("best")
+        if not b:
+            return None
+        return EvalResult(**b["result"]), self.root / b["pipeline"]
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY, time TEXT, event TEXT, payload TEXT);
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id INTEGER PRIMARY KEY, time TEXT, purpose TEXT, iteration INT, provider TEXT, model TEXT,
+    cache_key TEXT, cached INT, input_tokens INT, output_tokens INT, latency_s REAL, error TEXT);
+CREATE TABLE IF NOT EXISTS iterations (
+    id INTEGER PRIMARY KEY, time TEXT, iteration INT, attempt INT, kind TEXT,
+    hypothesis TEXT, rationale TEXT, code TEXT, eval_id TEXT, status TEXT,
+    mean REAL, std REAL, fold_scores TEXT, decision TEXT, reason TEXT, mean_delta REAL,
+    provider TEXT, model TEXT);
+"""

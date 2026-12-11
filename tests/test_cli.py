@@ -53,3 +53,44 @@ def test_init_reports_bad_target(tmp_path):
     churn_frame().to_csv(tmp_path / "t.csv", index=False)
     with pytest.raises(SystemExit, match="not found"):
         main(["init", "--train", str(tmp_path / "t.csv"), "--target", "nope", "--runs-dir", str(tmp_path)])
+
+
+def test_agent_command_replays_a_recorded_run(tmp_path, capsys):
+    """Record a run with a scripted LLM, then replay it through the CLI with zero live calls."""
+    from dsagent.agent import Agent, AgentConfig
+    from dsagent.executors import LocalExecutor
+    from dsagent.llm import LLMCache, LLMClient, ModelSpec
+    from dsagent.store import RunStore
+
+    from .fakes import GOOD_LR, NO_BETTER, ScriptedBackend, reply
+
+    churn_frame(n=500).to_csv(tmp_path / "train.csv", index=False)
+    runs = tmp_path / "runs"
+    for _ in range(2):
+        main(["init", "--train", str(tmp_path / "train.csv"), "--target", "churn", "--runs-dir", str(runs)])
+    first, second = sorted(runs.iterdir())
+    cache = tmp_path / "cache.sqlite"
+
+    backend = ScriptedBackend([reply("Logistic regression.", GOOD_LR), reply("Majority class.", NO_BETTER)])
+    llm = LLMClient([ModelSpec("mistral", "test-model")], cache=LLMCache(cache),
+                    backends={"mistral": backend}, sleep=lambda s: None)
+    Agent(RunStore(first), llm, LocalExecutor(), AgentConfig(patience=1), log=lambda m: None,
+          allow_unsafe_local=True).run()
+    capsys.readouterr()
+
+    main(["agent", "--run", str(second), "--executor", "local", "--unsafe-local", "--llm", "mistral:test-model",
+          "--cache", str(cache), "--cache-mode", "replay", "--patience", "1"])
+    out = capsys.readouterr().out
+    assert "stopped: patience" in out and "LLM: 0 live calls" in out
+    main(["show", "--run", str(second)])
+    out = capsys.readouterr().out
+    assert "Logistic regression." in out and "Majority class." in out
+
+
+def test_agent_command_refuses_local_executor(tmp_path):
+    churn_frame().to_csv(tmp_path / "t.csv", index=False)
+    main(["init", "--train", str(tmp_path / "t.csv"), "--target", "churn", "--runs-dir", str(tmp_path / "runs")])
+    run = next((tmp_path / "runs").iterdir())
+    with pytest.raises(SystemExit, match="Docker sandbox"):
+        main(["agent", "--run", str(run), "--executor", "local", "--cache", str(tmp_path / "c.sqlite")])
+    assert not (tmp_path / "c.sqlite").exists()  # refused before anything was created

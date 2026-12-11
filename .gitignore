@@ -10,6 +10,7 @@ venv/
 # run outputs and local data
 runs/
 data/
+cache/
 
 # secrets (week 2 onwards)
 .env

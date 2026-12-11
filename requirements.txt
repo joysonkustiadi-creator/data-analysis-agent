@@ -5,4 +5,5 @@ pyarrow>=15
 scikit-learn>=1.5
 scipy>=1.11
 lightgbm>=4.3
+openai>=1.55.3
 pytest>=8

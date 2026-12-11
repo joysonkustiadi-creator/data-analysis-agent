@@ -110,6 +110,9 @@ def _run_sandbox(
         runner = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
     except (json.JSONDecodeError, OSError):
         runner = {}
+    versions = runner.get("versions")
+    if isinstance(versions, dict) and versions and store.state.get("sandbox_versions") != versions:
+        store.update_state(sandbox_versions={str(k): str(v) for k, v in versions.items()})
     return eval_id, out_dir, res, runner
 
 
