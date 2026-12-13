@@ -68,6 +68,7 @@ class HoldoutResult:
     cv_mean: Optional[float] = None
     gap: Optional[float] = None  # how much worse holdout is than CV (positive = worse)
     error: Optional[str] = None
+    pipeline_label: str = ""     # which pipeline this holdout score belongs to
 
     @property
     def ok(self) -> bool:
@@ -223,6 +224,7 @@ def score_holdout(
     cv_mean: Optional[float] = None,
     timeout_s: Optional[int] = None,
     n_boot: int = 1000,
+    label: str = "",
 ) -> HoldoutResult:
     """Fit on the dev rows, predict the holdout features, score on the host.
 
@@ -241,7 +243,7 @@ def score_holdout(
         {"train.parquet": store.shared_dir / "dev.parquet", "predict.parquet": X_hold},
         timeout_s,
     )
-    out = HoldoutResult(eval_id, "error", spec.metric, n_rows=len(y_hold), cv_mean=cv_mean)
+    out = HoldoutResult(eval_id, "error", spec.metric, n_rows=len(y_hold), cv_mean=cv_mean, pipeline_label=label)
     if res.timed_out or runner.get("status") != "ok":
         out.status, out.error, _, _ = _failure(res, runner)
     else:

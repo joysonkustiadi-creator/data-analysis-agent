@@ -28,7 +28,7 @@ def _store_with_dummy_best(tmp_path, local, name="r"):
 
 def _agent(store, local, backend, cache=None, mode="auto", **cfg):
     llm = LLMClient(CHAIN, cache=cache, mode=mode, backends={"mistral": backend}, sleep=lambda s: None)
-    config = AgentConfig(**{"max_evals": 10, "patience": 2, **cfg})
+    config = AgentConfig(**{"max_evals": 10, "patience": 2, "plan": False, **cfg})
     return Agent(store, llm, local, config, log=lambda m: None, allow_unsafe_local=True)
 
 
@@ -181,3 +181,55 @@ def test_system_prompt_lists_sandbox_versions(tmp_path, local):
     system = backend.calls[0][0]["content"]
     assert "scikit-learn" in system and "sparse_output" in system and "allow_writing_files=False" in system
     assert "ID columns are already removed" in system
+
+
+PLAN_REPLY = """<findings>
+- Contract type carries the strongest signal.
+- signup_date has no signal on its own.
+</findings>
+<ideas>
+1. Switch to logistic regression with one-hot categories, since the signal looks additive.
+2. Regularize LightGBM more strongly
+   because the data set is small.
+3. Add class weights for the minority class.
+</ideas>"""
+
+
+def test_plan_is_made_once_and_shown_in_every_prompt(tmp_path, local):
+    store = _store_with_dummy_best(tmp_path, local)
+    backend = ScriptedBackend([PLAN_REPLY, reply("Logistic regression.", GOOD_LR), reply("Majority.", NO_BETTER)])
+    s = _agent(store, local, backend, plan=True, patience=1).run()
+    plan = store.state["plan"]
+    assert plan["ideas"][1] == "Regularize LightGBM more strongly because the data set is small."
+    assert len(plan["findings"]) == 2 and plan["provider"] == "mistral"
+    plan_prompt = backend.calls[0][1]["content"]
+    assert "Data findings" in plan_prompt and "## Baselines" in plan_prompt
+    assert backend.calls[0][0]["content"].startswith("You are an expert machine-learning engineer planning")
+    for call in backend.calls[1:]:
+        user = call[1]["content"]
+        assert "Your experiment plan" in user and "1. Switch to logistic regression" in user
+        assert "Data findings (automatic checks" in user
+    assert [c["purpose"] for c in store.rows("llm_calls")][0] == "plan"
+    assert s.kept == 1
+
+    # a second run on the same store reuses the plan instead of asking again
+    backend2 = ScriptedBackend([reply("Majority v2.", NO_BETTER + "#v2\n")])
+    _agent(store, local, backend2, plan=True, patience=1).run()
+    assert len(backend2.calls) == 1
+
+
+def test_unusable_plan_does_not_stop_the_loop(tmp_path, local):
+    store = _store_with_dummy_best(tmp_path, local)
+    backend = ScriptedBackend(["I would try some things.", reply("Logistic regression.", GOOD_LR),
+                               reply("Majority.", NO_BETTER)])
+    s = _agent(store, local, backend, plan=True, patience=1).run()
+    assert "plan" not in store.state or not store.state.get("plan")
+    assert s.kept == 1 and "Your experiment plan" not in backend.calls[1][1]["content"]
+
+
+def test_refuses_to_search_after_holdout_was_scored(tmp_path, local):
+    from dsagent.evaluate import score_holdout
+    store = _store_with_dummy_best(tmp_path, local)
+    score_holdout(store, DUMMY, local, n_boot=50)
+    s = _agent(store, local, ExplodingBackend()).run()
+    assert s.stop_reason == "holdout_already_scored"

@@ -71,7 +71,9 @@ def test_agent_command_replays_a_recorded_run(tmp_path, capsys):
     first, second = sorted(runs.iterdir())
     cache = tmp_path / "cache.sqlite"
 
-    backend = ScriptedBackend([reply("Logistic regression.", GOOD_LR), reply("Majority class.", NO_BETTER)])
+    from .test_agent import PLAN_REPLY
+    backend = ScriptedBackend([PLAN_REPLY, reply("Logistic regression.", GOOD_LR),
+                               reply("Majority class.", NO_BETTER)])
     llm = LLMClient([ModelSpec("mistral", "test-model")], cache=LLMCache(cache),
                     backends={"mistral": backend}, sleep=lambda s: None)
     Agent(RunStore(first), llm, LocalExecutor(), AgentConfig(patience=1), log=lambda m: None,
@@ -85,6 +87,7 @@ def test_agent_command_replays_a_recorded_run(tmp_path, capsys):
     main(["show", "--run", str(second)])
     out = capsys.readouterr().out
     assert "Logistic regression." in out and "Majority class." in out
+    assert "3 from cache" in out  # plan + two proposals, all replayed
 
 
 def test_agent_command_refuses_local_executor(tmp_path):
@@ -94,3 +97,26 @@ def test_agent_command_refuses_local_executor(tmp_path):
     with pytest.raises(SystemExit, match="Docker sandbox"):
         main(["agent", "--run", str(run), "--executor", "local", "--cache", str(tmp_path / "c.sqlite")])
     assert not (tmp_path / "c.sqlite").exists()  # refused before anything was created
+
+
+def test_run_command_goes_from_csv_to_report(tmp_path, capsys, monkeypatch):
+    """`dsagent run` with a scripted LLM: init, baselines, EDA, plan, loop, finalize, report."""
+    from dsagent import llm as llm_mod
+
+    from .fakes import GOOD_LR, NO_BETTER, ScriptedBackend, reply
+    from .test_agent import PLAN_REPLY
+
+    backend = ScriptedBackend([PLAN_REPLY, reply("Logistic regression.", GOOD_LR),
+                               reply("Majority class.", NO_BETTER), "<summary>Not useful 0.1234.</summary>"])
+    monkeypatch.setattr(llm_mod.LLMClient, "_backend", lambda self, provider: backend)
+    df = churn_frame(n=600)
+    df.iloc[60:].to_csv(tmp_path / "train.csv", index=False)
+    df.iloc[:60].drop(columns=["churn"]).to_csv(tmp_path / "test.csv", index=False)
+    main(["run", "--train", str(tmp_path / "train.csv"), "--target", "churn", "--test", str(tmp_path / "test.csv"),
+          "--runs-dir", str(tmp_path / "runs"), "--executor", "local", "--unsafe-local", "--patience", "1",
+          "--cache", str(tmp_path / "c.sqlite")])
+    out = capsys.readouterr().out
+    run = next((tmp_path / "runs").iterdir())
+    assert (run / "report.html").exists() and (run / "submission.csv").exists() and (run / "eda.json").exists()
+    assert "Plan (" in out and "holdout roc_auc" in out and "open the report" in out
+    assert "LLM summary rejected" in out  # 0.1234 is not a real number of this run

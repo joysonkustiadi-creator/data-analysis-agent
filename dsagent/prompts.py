@@ -62,6 +62,7 @@ def system_prompt(task_type: str, needs_proba: bool, n_folds: int, n_rows: int, 
 
 def propose_message(
     profile: str,
+    analysis: str,
     best_label: str,
     best_summary: str,
     best_code: str,
@@ -70,7 +71,8 @@ def propose_message(
     evals_left: int,
     keep_rule: str,
 ) -> str:
-    return f"""{profile}
+    analysis_block = f"\n\n{analysis}" if analysis else ""
+    return f"""{profile}{analysis_block}
 
 ## Baselines
 {baselines}
@@ -108,3 +110,42 @@ def rejection_message(problems: list[str]) -> str:
 def duplicate_message() -> str:
     return ("That code is identical to an experiment that was already evaluated. "
             "Propose a different change. Answer in the same format.")
+
+
+PLAN_SYSTEM = """You are an expert machine-learning engineer planning experiments for a tabular \
+prediction task. Read the task, the data profile, the automatic data findings and the baseline \
+results. Do not write code yet.
+
+Answer in exactly this format, replacing every "..." with your own text:
+<findings>
+- ...
+</findings>
+<ideas>
+1. ...
+</ideas>
+where <findings> holds 3 to 6 bullet points on what in this data matters for modelling, and \
+<ideas> holds 5 to 8 experiment ideas, most promising first. Each idea is ONE change to the \
+current best pipeline, followed by a short reason grounded in the findings. Avoid ideas the \
+findings argue against (for example, features with no signal)."""
+
+
+def plan_message(profile: str, eda_text: str, baselines: str) -> str:
+    return f"""{profile}
+
+{eda_text}
+
+## Baselines (5-fold CV)
+{baselines}
+
+Write the findings and the ranked experiment plan."""
+
+
+def analysis_section(eda_text: Optional[str], ideas: Optional[list[str]]) -> str:
+    parts = []
+    if eda_text:
+        parts.append(eda_text)
+    if ideas:
+        numbered = "\n".join(f"{i}. {idea}" for i, idea in enumerate(ideas, 1))
+        parts.append("## Your experiment plan (written before the experiments; adapt it to the results)\n"
+                     + numbered)
+    return "\n\n".join(parts)

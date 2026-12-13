@@ -6,7 +6,11 @@
     python -m dsagent holdout   --run runs/<id>            (once per run)
     python -m dsagent predict   --run runs/<id>            (writes submission.csv)
     python -m dsagent agent     --run runs/<id> [--llm groq,gemini] [--max-evals 10]
-    python -m dsagent llm-check [--llm mistral,gemini,groq]
+    python -m dsagent eda       --run runs/<id>
+    python -m dsagent finalize  --run runs/<id>            (holdout once + submission + report)
+    python -m dsagent report    --run runs/<id>            (rebuild report.html)
+    python -m dsagent run       --train data/train.csv --target churn [--test ...]   (everything)
+    python -m dsagent llm-check [--llm groq,gemini]
     python -m dsagent show      --run runs/<id>
     python -m dsagent check-docker
 """
@@ -126,8 +130,9 @@ def cmd_holdout(a) -> None:
         code, cv_mean = path.read_text(encoding="utf-8"), best.mean
     else:
         sys.exit("no best pipeline yet; run `baseline` or `eval` first, or pass --pipeline")
+    label = Path(a.pipeline).stem if a.pipeline else best.label
     try:
-        h = score_holdout(store, code, ex, cv_mean=cv_mean)
+        h = score_holdout(store, code, ex, cv_mean=cv_mean, label=label)
     except HoldoutAlreadyScored as e:
         sys.exit(f"refused: {e}")
     if not h.ok:
@@ -258,6 +263,80 @@ def cmd_llm_check(a) -> None:
     sys.exit(0 if ok_any else 1)
 
 
+def _llm_for_reports(a):
+    from .llm import LLMCache, LLMClient, parse_chain
+
+    if getattr(a, "no_llm", False):
+        return None
+    try:
+        return LLMClient(parse_chain(a.llm), cache=LLMCache(a.cache), mode=a.cache_mode)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+
+
+def cmd_eda(a) -> None:
+    from .eda import run_eda
+
+    report = run_eda(RunStore(a.run))
+    print(report.prompt_text())
+
+
+def cmd_finalize(a) -> None:
+    from .finalize import finalize
+
+    store = RunStore(a.run)
+    try:
+        finalize(store, _executor(a), _llm_for_reports(a))
+    except RuntimeError as e:
+        sys.exit(f"error: {e}")
+
+
+def cmd_report(a) -> None:
+    from .report import write_report
+
+    path, note = write_report(RunStore(a.run), _llm_for_reports(a))
+    print(f"report written: {path}" + (f"  ({note})" if note else ""))
+
+
+def cmd_run(a) -> None:
+    """init -> baselines -> EDA -> plan -> improve loop -> finalize, in one command."""
+    from .agent import Agent, AgentConfig
+    from .finalize import finalize
+    from .llm import LLMCache, LLMClient, parse_chain
+
+    if a.executor == "local" and not a.unsafe_local:
+        sys.exit("error: LLM-written code must run in the Docker sandbox. "
+                 "Use --executor docker (or --unsafe-local for testing only).")
+    try:
+        intake = run_intake(
+            a.train, a.target, test_path=a.test, sample_submission_path=a.sample_submission,
+            task_type=a.task, metric=a.metric, id_col=a.id_col, time_col=a.time_col,
+            group_col=a.group_col, holdout_frac=a.holdout_frac, n_folds=a.folds, seed=a.seed,
+        )
+        plan = make_split(intake.train, intake.spec)
+        chain = parse_chain(a.llm)
+    except (IntakeError, SplitError, ValueError) as e:
+        sys.exit(f"error: {e}")
+    ex = _executor(a)
+    store = RunStore.create(a.runs_dir, intake, plan)
+    print(f"Run created: {store.root}")
+    for w in intake.warnings + plan.notes:
+        print(f"  ! {w}")
+    llm = LLMClient(chain, cache=LLMCache(a.cache), mode=a.cache_mode)
+    cfg = AgentConfig(max_evals=a.max_evals, patience=a.patience, time_limit_s=a.time_limit * 60,
+                      max_tokens=a.max_tokens, eval_timeout_s=a.eval_timeout)
+    summary = Agent(store, llm, ex, cfg, allow_unsafe_local=a.unsafe_local).run()
+    print(f"\nstopped: {summary.stop_reason}   evaluations: {summary.evals_used}   kept: {summary.kept}")
+    if store.get_best() is None:
+        sys.exit("no pipeline could be evaluated")
+    print()
+    try:
+        finalize(store, ex, None if a.no_llm else llm)
+    except RuntimeError as e:
+        sys.exit(f"error: {e}")
+    print(f"\nopen the report: {store.root / 'report.html'}")
+
+
 def cmd_check_docker(a) -> None:
     ok, msg = DockerExecutor().check()
     print(msg)
@@ -317,6 +396,47 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--cache", default="cache/llm_cache.sqlite")
     ag.add_argument("--cache-mode", default="auto", choices=["auto", "replay", "live"])
     ag.add_argument("--unsafe-local", action="store_true", help="allow the local executor (testing only)")
+
+    def llm_opts(q, summary=True):
+        q.add_argument("--llm", default="groq,gemini")
+        q.add_argument("--cache", default="cache/llm_cache.sqlite")
+        q.add_argument("--cache-mode", default="auto", choices=["auto", "replay", "live"])
+        if summary:
+            q.add_argument("--no-llm", action="store_true", help="write the summary without an LLM")
+
+    ed = sub.add_parser("eda", help="run the automatic data checks")
+    ed.add_argument("--run", required=True)
+    ed.set_defaults(func=cmd_eda)
+
+    fi = with_run(sub, "finalize", "score the holdout once, write submission.csv and report.html", cmd_finalize)
+    llm_opts(fi)
+
+    rp = sub.add_parser("report", help="rebuild report.html (never scores the holdout)")
+    rp.add_argument("--run", required=True)
+    llm_opts(rp)
+    rp.set_defaults(func=cmd_report)
+
+    rn = sub.add_parser("run", help="everything: init, agent, finalize")
+    for flag in ("--train", "--target"):
+        rn.add_argument(flag, required=True)
+    for flag in ("--test", "--sample-submission", "--metric", "--id-col", "--time-col", "--group-col"):
+        rn.add_argument(flag)
+    rn.add_argument("--task", choices=["binary", "multiclass", "regression"])
+    rn.add_argument("--holdout-frac", type=float, default=DEFAULT_HOLDOUT_FRAC)
+    rn.add_argument("--folds", type=int, default=DEFAULT_N_FOLDS)
+    rn.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    rn.add_argument("--runs-dir", default="runs")
+    rn.add_argument("--executor", default="docker", choices=["docker", "local"])
+    rn.add_argument("--cpus", type=float, default=2.0)
+    rn.add_argument("--memory", default="4g")
+    rn.add_argument("--max-evals", type=int, default=10)
+    rn.add_argument("--patience", type=int, default=3)
+    rn.add_argument("--time-limit", type=float, default=30, help="minutes")
+    rn.add_argument("--max-tokens", type=int, default=400_000)
+    rn.add_argument("--eval-timeout", type=int, default=300)
+    rn.add_argument("--unsafe-local", action="store_true")
+    llm_opts(rn)
+    rn.set_defaults(func=cmd_run)
 
     lc = sub.add_parser("llm-check", help="check API keys and models with a tiny request")
     lc.add_argument("--llm", default="mistral,gemini,groq")

@@ -3,12 +3,13 @@
 An LLM agent that takes a CSV and a target column, runs ML experiments the way a
 data scientist would, and reports a score you can trust.
 
-**Status (week 2):** the honest evaluation harness (week 1) plus the LLM improve loop
-(week 2), running on free-tier LLMs.
+**Status (week 3):** honest evaluation harness, automatic data checks, an LLM that plans
+and then runs experiments on free-tier models, and a self-contained HTML report. One command
+goes from a CSV to the report.
 
 ```
-train.csv ─► intake ─► split & lock ─► baselines ─┐
-                          │                       ▼
+train.csv ─► intake ─► split & lock ─► baselines ─► data checks (EDA) ─► LLM plan (ranked ideas)
+                          │                                                   │
                           │        ┌─► LLM proposes ONE change (hypothesis + pipeline.py)
                           │        │        │ static check (rejects cost no evaluation)
                           │        │        ▼
@@ -16,7 +17,20 @@ train.csv ─► intake ─► split & lock ─► baselines ─┐
                           │        └────────────────────────────────────────────┘
                           └── holdout (labels never leave the host) ◄── best pipeline, scored ONCE
 test.csv  ─────────────────────────────────────────────► refit on all rows ─► submission.csv
+                                                                              report.html
 ```
+
+### Result of a real run (demo churn data, Groq gpt-oss-120b, free tier)
+
+| | CV AUC (5 folds) | Holdout AUC (480 untouched rows) | Hidden test AUC (600 rows) |
+|---|---|---|---|
+| Baseline: default LightGBM | 0.762 | 0.755 | 0.767 |
+| After the agent: CatBoost + days since signup | 0.792 | 0.805 | 0.795 |
+
+The model proposed four ideas; the harness kept one (better on 4 of 5 folds) and reverted
+three, including one whose mean was higher but which won on only 2 of 5 folds (noise). All
+three independent estimates rose by about 0.03, and the CV score lies inside the holdout's
+95% interval: the gain is real, not overfitting to the folds.
 
 ## Why this design
 
@@ -66,30 +80,36 @@ The Docker tests are skipped until the sandbox image exists.
 
 By default the sandbox gets 2 CPUs and 4 GB of RAM. On an 8 GB laptop, use `--memory 2g`.
 
-## Try it
+## Quick start: CSV to report in one command
 
 ```powershell
 python scripts/make_demo_data.py
-python -m dsagent init --train data/demo/train.csv --target churn --test data/demo/test.csv
+python -m dsagent run --train data/demo/train.csv --target churn --test data/demo/test.csv
 ```
 
-`init` prints the run folder (e.g. `runs\20261211-113731-cd9834`). Then:
+This creates a run, evaluates the baselines, runs the data checks, asks the LLM for a plan,
+runs the improve loop, scores the holdout once, writes `submission.csv`, and finally prints
+the path of `report.html` (open it in a browser). It needs Docker running and the API keys
+from the LLM setup section below.
+
+## Step by step
 
 ```powershell
-$RUN = "runs\<the folder init printed>"
-python -m dsagent baseline --run $RUN            # dummy + LightGBM; uses Docker
-python -m dsagent baseline --run $RUN --executor local   # without Docker (trusted code only!)
-python -m dsagent eval     --run $RUN --pipeline my_pipeline.py --executor local
-python -m dsagent holdout  --run $RUN --executor local   # once per run
-python -m dsagent predict  --run $RUN --executor local   # writes runs\...\submission.csv
-python -m dsagent show     --run $RUN
+python -m dsagent init --train data/demo/train.csv --target churn --test data/demo/test.csv
+$RUN = (Get-ChildItem runs -Directory | Sort-Object Name | Select-Object -Last 1).FullName
+python -m dsagent baseline --run $RUN            # dummy + LightGBM (optional: agent does it too)
+python -m dsagent eda      --run $RUN            # automatic data checks (optional: agent does it too)
+python -m dsagent agent    --run $RUN            # plan + improve loop
+python -m dsagent show     --run $RUN            # every experiment, kept or reverted
+python -m dsagent finalize --run $RUN            # holdout once + submission.csv + report.html
+python -m dsagent report   --run $RUN            # rebuild the report (never re-scores the holdout)
 ```
 
-On the demo data, the LightGBM baseline scores about 0.76 AUC in CV, 0.76 on the holdout
-and 0.77 on the hidden test labels (`data/demo/test_labels.csv`). When the harness is honest,
-those three numbers should agree.
+Older building blocks still work: `eval --pipeline my_pipeline.py` scores your own pipeline
+against the current best, `holdout` and `predict` do the finalize steps separately.
+`--executor local` runs without Docker, for trusted code only (the agent refuses it).
 
-## Run the agent (week 2)
+## LLM setup and the agent loop
 
 1. Get free API keys: **Groq** (console.groq.com) and **Gemini** (aistudio.google.com,
    "Get API key"). Mistral is supported too, but its API now needs pay-as-you-go billing
@@ -101,17 +121,12 @@ those three numbers should agree.
    python -m dsagent llm-check --list-models
    ```
 
-4. Run the loop on a run folder (Docker must be running):
+4. Set the Gemini fallback to a responsive model in `.env`: `DSAGENT_GEMINI_MODEL=gemini-3.5-flash`.
 
-   ```powershell
-   python -m dsagent agent --run $RUN                      # Groq first, Gemini as fallback
-   python -m dsagent agent --run $RUN --llm gemini         # or pick one provider
-   python -m dsagent show  --run $RUN                      # every experiment, kept or reverted
-   python -m dsagent holdout --run $RUN                    # honest score of the final best
-   ```
-
-Each iteration the model sees the data profile, the current best pipeline with its fold
-scores, and the full experiment history, then proposes ONE change. The harness checks the
+Before the loop, the automatic data checks run and the model writes a short analysis and a
+ranked plan of ideas (one call). Each iteration it then sees the data profile, the data
+findings, its plan, the current best pipeline with its fold scores, and the full experiment
+history, and proposes ONE change. The harness checks the
 code, runs it in the sandbox, and keeps it only if it wins on at least 4 of 5 folds and
 improves the mean. Crashes are sent back with the traceback for up to 2 fixes.
 
@@ -133,10 +148,31 @@ Groq about 30/min with an 8K tokens/minute cap, Gemini about 5/min) and provider
 models. Prompts contain only column names and aggregate statistics, but use public datasets
 only.
 
-On the demo data, a scripted three-step session (date features, regularized LightGBM,
-logistic regression) went from 0.764 to 0.802 AUC in CV, with 0.810 on the holdout and
-0.795 on the hidden test labels. The date-feature idea was correctly reverted: those dates
-are noise in the demo generator.
+After the holdout of a run has been scored, the agent refuses to search further on that run:
+more search followed by another holdout look would make the holdout dishonest. Start a new
+run instead.
+
+## Data checks (EDA)
+
+Computed on the dev rows only (plus unlabelled test features for drift), deterministic, and
+shown to the LLM as aggregates:
+
+| Check | What it flags |
+|---|---|
+| Quality | missing values, near-constant columns, duplicate rows and duplicates with conflicting labels, high-cardinality categories, strong skew, extreme outliers, almost collinear pairs |
+| Target | class imbalance, skewed positive regression targets |
+| Signal | single-feature strength (univariate AUC, \|Spearman\|, or normalized mutual information); categories are scored out-of-fold so high cardinality cannot fake signal |
+| Leakage | a feature that predicts the target almost perfectly on its own (critical) |
+| Drift | adversarial validation: if a model can tell dev rows from test rows, CV may overestimate test performance |
+
+## The report
+
+`report.html` is one self-contained file (no external resources, light and dark mode):
+headline scores with a consistency verdict, a summary, the data checks with charts, the LLM's
+analysis and plan, every experiment (chart and table, including failed attempts), the final
+pipeline code, how the scores were protected, LLM usage, reproducibility details and
+limitations. The summary may be written by the LLM, but it is accepted only if every decimal
+number in it appears in the run data; otherwise a summary generated from the data is used.
 
 ### `init` options
 
@@ -185,11 +221,14 @@ dsagent/
   prompts.py         prompt templates
   proposal.py        parse LLM replies + static code checks
   agent.py           the improve loop and its budgets
+  eda.py             automatic data checks
+  report.py          the HTML report (charts as inline SVG) and the number-checked summary
+  finalize.py        holdout once + refit + submission + report
   env.py             .env loader
   cli.py             command line interface
 docker/              sandbox image definition (pinned library versions)
 scripts/             demo data generator
-tests/               82 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
+tests/               99 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
 ```
 
 A run folder looks like this:
@@ -201,12 +240,14 @@ runs/<run_id>/
   evals/<id>/in, out                                    <- fresh per evaluation
   pipelines/ saved pipeline files (baselines, every kept iteration)
   run.db     SQLite: events, LLM calls (tokens, latency, cache hits), agent iterations
+  eda.json   data check results
+  report.html, submission.csv
 ```
 
 ## Roadmap
 
 - [x] **Week 1:** harness (intake, split/lock, folds, Docker runner, host-side scoring, baselines, tests)
 - [x] **Week 2:** LLM layer (free tiers via the OpenAI-compatible API, fallback, record/replay cache), improve loop, SQLite log
-- [ ] **Week 3:** EDA bundle and ideas list, finalize stage, report
+- [x] **Week 3:** data checks (EDA) and LLM plan, finalize stage, HTML report, one-command `run`
 - [ ] **Week 4:** benchmark vs. dummy, default LightGBM and FLAML on OpenML datasets
 - [ ] **Week 5:** Streamlit UI (live + replay), Hugging Face Space, demo video

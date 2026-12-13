@@ -102,3 +102,22 @@ def check_code(code: str) -> list[str]:
         if isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr not in ("__init__", "__name__"):
             problems.append(f"dunder attribute access {node.attr!r} is not allowed")
     return sorted(set(problems))
+
+
+_BULLET = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+(.*\S)\s*$")
+
+
+def _items(block: str, limit: int) -> list[str]:
+    out = []
+    for line in block.splitlines():
+        m = _BULLET.match(line)
+        if m:
+            out.append(" ".join(m.group(1).split())[:400])
+        elif out and line.strip() and not line.lstrip().startswith("<"):
+            out[-1] = (out[-1] + " " + " ".join(line.split()))[:400]  # wrapped continuation line
+    return out[:limit]
+
+
+def parse_plan(text: str) -> tuple[list[str], list[str]]:
+    """(findings, ideas) from a planning reply; empty lists if the format was not followed."""
+    return _items(_tag(text, "findings"), 6), _items(_tag(text, "ideas"), 8)

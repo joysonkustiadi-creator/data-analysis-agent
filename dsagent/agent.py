@@ -26,9 +26,10 @@ from .executors import Executor
 from .llm import LLMClient, LLMError, LLMResponse, ReplayMiss
 from .metrics import get_metric
 from .profile import describe
-from .prompts import (duplicate_message, propose_message, rejection_message, repair_message,
-                      system_prompt)
-from .proposal import Proposal, parse_reply
+from .eda import load_eda, run_eda
+from .prompts import (PLAN_SYSTEM, analysis_section, duplicate_message, plan_message, propose_message,
+                      rejection_message, repair_message, system_prompt)
+from .proposal import Proposal, parse_plan, parse_reply
 from .store import RunStore
 
 
@@ -43,6 +44,8 @@ class AgentConfig:
     min_win_frac: float = 0.8
     temperature: float = 0.2
     max_output_tokens: int = 8000
+    eda: bool = True    # run the automatic data checks before the loop
+    plan: bool = True   # one LLM call that reads the checks and ranks ideas
 
 
 @dataclass
@@ -171,8 +174,11 @@ class Agent:
         keep_rule = (f"A change is kept only if it beats the current best on at least "
                      f"{int(self.cfg.min_win_frac * 100)}% of the folds AND improves the mean "
                      f"{self.metric.name}; otherwise it is reverted.")
+        eda = load_eda(self.store) if self.cfg.eda else None
+        plan = self.store.state.get("plan") or {}
+        analysis = analysis_section(eda.prompt_text() if eda else None, plan.get("ideas"))
         user = propose_message(
-            describe(self.store), best.label,
+            describe(self.store), analysis, best.label,
             best.summary() + "\nfold scores: " + "  ".join(f"{x:.4f}" for x in best.fold_scores), path.read_text(encoding="utf-8"),
             self._baselines_text(), self._history_text(),
             self.cfg.max_evals - self.evals_used, keep_rule,
@@ -228,9 +234,38 @@ class Agent:
             kind = "repair"
             resp = self._chat(messages, "repair")
 
+    # -- analysis before the loop ------------------------------------------------------------
+    def _ensure_analysis(self) -> None:
+        if self.cfg.eda and load_eda(self.store) is None:
+            report = run_eda(self.store)
+            self.log(f"EDA: {len(report.findings)} findings"
+                     + (f", train/test adversarial AUC {report.drift_auc:.2f}" if report.drift_auc else ""))
+        if not self.cfg.plan or self.store.state.get("plan"):
+            return
+        eda = load_eda(self.store)
+        messages = [{"role": "system", "content": PLAN_SYSTEM},
+                    {"role": "user", "content": plan_message(describe(self.store),
+                                                             eda.prompt_text() if eda else "",
+                                                             self._baselines_text())}]
+        resp = self._chat(messages, "plan")
+        findings, ideas = parse_plan(resp.text)
+        if not ideas:
+            self.log("Plan: the model did not return a usable plan; continuing without one.")
+            return
+        self.store.update_state(plan={"findings": findings, "ideas": ideas,
+                                      "provider": resp.provider, "model": resp.model})
+        self.log(f"Plan ({resp.provider}:{resp.model}): {len(ideas)} ranked ideas")
+        for i, idea in enumerate(ideas, 1):
+            self.log(f"  {i}. {idea[:150]}")
+
     # -- main loop -------------------------------------------------------------------------
     def run(self) -> AgentSummary:
         s = self.summary
+        if self.store.state.get("holdout_scored"):
+            s.stop_reason = "holdout_already_scored"
+            self.log("The holdout of this run was already scored. Searching further and scoring again would "
+                     "make the holdout dishonest; start a new run (python -m dsagent init ...) instead.")
+            return s
         if self.store.get_best() is None:
             self.log("No baseline yet; evaluating baselines first.")
             run_baselines(self.store, self.executor, log=self.log)
@@ -247,6 +282,7 @@ class Agent:
 
         no_gain = 0
         try:
+            self._ensure_analysis()
             while True:
                 if self.evals_used >= self.cfg.max_evals:
                     raise _Stop("max_evals")
