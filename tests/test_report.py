@@ -84,7 +84,7 @@ def test_llm_summary_accepted_only_with_real_numbers(tmp_path, local):
 def test_facts_contain_no_rows(tmp_path, local):
     store = _finished_run(tmp_path, local)
     text = str(facts_json(gather(store)))
-    assert "C0" not in text and "experiments" in text
+    assert "C0" not in text and "reverted_ideas" in text and "kept_changes_in_order" in text
 
 
 def test_mismatch_between_holdout_and_best_is_flagged(tmp_path, local):
@@ -93,3 +93,40 @@ def test_mismatch_between_holdout_and_best_is_flagged(tmp_path, local):
     res = finalize(store, local, None, log=lambda m: None)
     assert res.submission is None
     assert "mismatch" in res.report.read_text(encoding="utf-8")
+
+
+def test_markdown_is_rendered_safely():
+    from dsagent.report import md
+    assert md("**CatBoost** with `cat_features` <script>x</script>") == (
+        "<b>CatBoost</b> with <code>cat_features</code> &lt;script&gt;x&lt;/script&gt;")
+
+
+def test_repairs_show_their_idea_and_p_values_are_reported(tmp_path, local):
+    from .fakes import CRASHING
+    df = churn_frame(n=600)
+    store = build_store(tmp_path, df, "churn")
+    r = evaluate_cv(store, DUMMY, local, label="baseline_dummy")
+    store.set_best(r, store.save_pipeline("baseline_dummy", DUMMY))
+    backend = ScriptedBackend([reply("**CatBoost** idea.", CRASHING), reply("Fill NaN first.", GOOD_LR),
+                               reply("Majority.", NO_BETTER)])
+    llm = LLMClient([ModelSpec("groq", "m")], backends={"groq": backend}, sleep=lambda s: None)
+    Agent(store, llm, local, AgentConfig(patience=1, plan=False), log=lambda m: None, allow_unsafe_local=True).run()
+    page = write_report(store)[0].read_text(encoding="utf-8")
+    assert "fix of 1.0:</span> <b>CatBoost</b> idea." in page and "fix: Fill NaN first." in page
+    assert "<th>p</th>" in page and "significant improvement; better on 10/10 folds" in page
+    kept = facts_json(gather(store))["kept_changes_in_order"]
+    assert kept[0]["change"] == "**CatBoost** idea." and float(kept[0]["p_value"]) < 0.1
+
+
+def test_summary_call_is_counted_in_llm_usage(tmp_path, local):
+    store = _finished_run(tmp_path, local)
+    before = len([c for c in store.rows("llm_calls") if c["provider"]])
+    page = write_report(store, _llm("<summary>Fine.</summary>"))[0].read_text(encoding="utf-8")
+    assert f"{before + 1} live calls" in page
+
+
+def test_model_findings_are_labelled_unverified(tmp_path, local):
+    store = _finished_run(tmp_path, local)
+    store.update_state(plan={"findings": ["x is **skewed**"], "ideas": ["try y"], "provider": "groq", "model": "m"})
+    page = write_report(store)[0].read_text(encoding="utf-8")
+    assert "not verified against the data" in page and "x is <b>skewed</b>" in page

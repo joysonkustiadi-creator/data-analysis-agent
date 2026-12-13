@@ -54,7 +54,7 @@ def test_baselines_binary(churn_store, local):
     assert d.ok and g.ok, (d.summary(), g.summary(), g.traceback_tail)
     assert d.mean == pytest.approx(0.5)
     assert g.mean > 0.65
-    assert len(g.fold_scores) == 5
+    assert len(g.fold_scores) == 10  # 5 folds x 2 repeats
 
 
 def test_baselines_multiclass_and_regression(tmp_path, local):

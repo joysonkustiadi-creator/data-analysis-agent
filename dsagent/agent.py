@@ -21,6 +21,7 @@ from typing import Callable, Optional
 
 from .baselines import run_baselines
 from .compare import decide
+from .config import DEFAULT_ALPHA
 from .evaluate import EvalResult, evaluate_cv
 from .executors import Executor
 from .llm import LLMClient, LLMError, LLMResponse, ReplayMiss
@@ -41,7 +42,7 @@ class AgentConfig:
     time_limit_s: float = 1800
     max_tokens: int = 400_000
     eval_timeout_s: int = 300
-    min_win_frac: float = 0.8
+    alpha: float = DEFAULT_ALPHA  # keep only if the corrected paired t-test gives p < alpha
     temperature: float = 0.2
     max_output_tokens: int = 8000
     eda: bool = True    # run the automatic data checks before the loop
@@ -129,7 +130,7 @@ class Agent:
 
     def _record(self, attempt: int, kind: str, p: Proposal, resp: LLMResponse,
                 result: Optional[EvalResult] = None, decision: str = "", reason: str = "",
-                mean_delta: Optional[float] = None) -> None:
+                mean_delta: Optional[float] = None, p_value: Optional[float] = None) -> None:
         self.store.insert(
             "iterations", iteration=self.iteration, attempt=attempt, kind=kind,
             hypothesis=p.hypothesis, rationale=p.rationale, code=p.code,
@@ -137,7 +138,7 @@ class Agent:
             status=result.status if result else "rejected",
             mean=result.mean if result else None, std=result.std if result else None,
             fold_scores=result.fold_scores if result else None,
-            decision=decision, reason=reason[:2000], mean_delta=mean_delta,
+            decision=decision, reason=reason[:2000], mean_delta=mean_delta, p_value=p_value,
             provider=resp.provider, model=resp.model,
         )
 
@@ -169,11 +170,12 @@ class Agent:
         best, path = self.store.get_best()
         spec = self.store.spec
         n_rows = len(self.store.plan.dev_idx)
-        system = system_prompt(spec.task_type, self.metric.needs_proba, self.store.plan.n_folds,
+        system = system_prompt(spec.task_type, self.metric.needs_proba, self.store.plan.n_fits,
                                n_rows, self.cfg.eval_timeout_s, self.store.state.get("sandbox_versions"))
-        keep_rule = (f"A change is kept only if it beats the current best on at least "
-                     f"{int(self.cfg.min_win_frac * 100)}% of the folds AND improves the mean "
-                     f"{self.metric.name}; otherwise it is reverted.")
+        keep_rule = (f"Every candidate is scored on the same {self.store.plan.describe()}. A change is kept "
+                     f"only if it improves the mean {self.metric.name} AND a corrected paired t-test across the "
+                     f"folds gives p < {self.cfg.alpha:g}; small, noise-level gains are reverted, so prefer "
+                     f"changes with a clear expected effect.")
         eda = load_eda(self.store) if self.cfg.eda else None
         plan = self.store.state.get("plan") or {}
         analysis = analysis_section(eda.prompt_text() if eda else None, plan.get("ideas"))
@@ -214,9 +216,10 @@ class Agent:
                 self.evals_used += 1
                 if result.ok:
                     best, _ = self.store.get_best()
-                    d = decide(result, best, min_win_frac=self.cfg.min_win_frac)
+                    d = decide(result, best, alpha=self.cfg.alpha,
+                               test_train_ratio=self.store.plan.test_train_ratio())
                     self._record(attempt, kind, p, resp, result, "keep" if d.keep else "revert",
-                                 d.reason, d.mean_delta)
+                                 d.reason, d.mean_delta, d.p_value)
                     self.log(f"      {result.summary()}  ->  {'KEEP' if d.keep else 'revert'} ({d.reason})")
                     if d.keep:
                         self.store.set_best(result, self.store.save_pipeline(f"iter{self.iteration}", p.code))

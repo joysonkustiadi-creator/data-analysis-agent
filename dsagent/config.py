@@ -11,6 +11,8 @@ TARGET_COL = "__target__"
 DEFAULT_SEED = 42
 DEFAULT_HOLDOUT_FRAC = 0.2
 DEFAULT_N_FOLDS = 5
+DEFAULT_N_REPEATS = 2  # repeated CV: more paired comparisons for the keep decision
+DEFAULT_ALPHA = 0.10   # keep a change only if the corrected paired t-test gives p below this
 
 # Docker image used by DockerExecutor (built from docker/Dockerfile.sandbox).
 DOCKER_IMAGE = "dsagent-sandbox:0.1"

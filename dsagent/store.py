@@ -184,6 +184,9 @@ class RunStore:
         conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         conn.executescript(_SCHEMA)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(iterations)")}
+        if "p_value" not in cols:  # run.db created before week 4
+            conn.execute("ALTER TABLE iterations ADD COLUMN p_value REAL")
         return conn
 
     def log(self, record: dict[str, Any]) -> None:
@@ -250,5 +253,5 @@ CREATE TABLE IF NOT EXISTS iterations (
     id INTEGER PRIMARY KEY, time TEXT, iteration INT, attempt INT, kind TEXT,
     hypothesis TEXT, rationale TEXT, code TEXT, eval_id TEXT, status TEXT,
     mean REAL, std REAL, fold_scores TEXT, decision TEXT, reason TEXT, mean_delta REAL,
-    provider TEXT, model TEXT);
+    provider TEXT, model TEXT, p_value REAL);
 """

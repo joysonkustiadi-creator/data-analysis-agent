@@ -24,9 +24,12 @@ def test_random_split_is_stratified_and_disjoint():
     assert len(plan.holdout_idx) == 200
     y = res.train["churn"].to_numpy()
     assert abs(y[plan.holdout_idx].mean() - y[plan.dev_idx].mean()) < 0.02
-    # random folds cover every dev row exactly once
-    val = np.concatenate([va for _, va in plan.folds])
-    assert sorted(val) == list(range(len(plan.dev_idx)))
+    # each repeat's folds cover every dev row exactly once, and repeats are shuffled differently
+    assert plan.n_repeats == 2 and plan.n_folds == 5 and plan.n_fits == 10
+    for r in range(2):
+        val = np.concatenate([va for _, va in plan.folds[r * 5:(r + 1) * 5]])
+        assert sorted(val) == list(range(len(plan.dev_idx)))
+    assert plan.folds[0][1] != plan.folds[5][1]
 
 
 def test_split_is_reproducible():
@@ -72,3 +75,25 @@ def test_rare_class_reduces_folds():
     plan = make_split(res.train, res.spec)
     assert plan.n_folds < 5
     assert any("reduced folds" in n for n in plan.notes)
+
+
+def test_group_repeats_differ_and_keep_groups_apart():
+    res = intake_frames(regression_frame(), "price", group_col="grp")
+    plan = make_split(res.train, res.spec)
+    assert plan.n_repeats == 2 and plan.n_fits == 10
+    g_dev = res.train["grp"].to_numpy()[plan.dev_idx]
+    first = [frozenset(g_dev[va]) for _, va in plan.folds[:5]]
+    second = [frozenset(g_dev[va]) for _, va in plan.folds[5:]]
+    assert set(first) != set(second)
+
+
+def test_time_split_is_not_repeated():
+    res = intake_frames(churn_frame(n=800), "churn", time_col="signup_date")
+    plan = make_split(res.train, res.spec)
+    assert plan.n_repeats == 1 and plan.n_fits == 5
+    assert any("not repeated" in n for n in plan.notes)
+
+
+def test_single_repeat_option():
+    res = intake_frames(churn_frame(), "churn", n_repeats=1)
+    assert make_split(res.train, res.spec).n_fits == 5

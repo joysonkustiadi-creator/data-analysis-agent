@@ -24,7 +24,7 @@ from pathlib import Path
 from .baselines import run_baselines
 from .compare import decide
 from .env import load_env
-from .config import DEFAULT_HOLDOUT_FRAC, DEFAULT_N_FOLDS, DEFAULT_SEED
+from .config import DEFAULT_ALPHA, DEFAULT_HOLDOUT_FRAC, DEFAULT_N_FOLDS, DEFAULT_N_REPEATS, DEFAULT_SEED
 from .evaluate import EvalResult, evaluate_cv, predict_test, score_holdout
 from .executors import DockerExecutor, Executor, get_executor
 from .intake import IntakeError, run_intake
@@ -65,6 +65,7 @@ def cmd_init(a) -> None:
             a.train, a.target, test_path=a.test, sample_submission_path=a.sample_submission,
             task_type=a.task, metric=a.metric, id_col=a.id_col, time_col=a.time_col,
             group_col=a.group_col, holdout_frac=a.holdout_frac, n_folds=a.folds, seed=a.seed,
+            n_repeats=a.repeats,
         )
         plan = make_split(intake.train, intake.spec)
     except (IntakeError, SplitError) as e:
@@ -76,7 +77,7 @@ def cmd_init(a) -> None:
     if s.class_labels:
         print(f"  classes     {s.class_labels}")
     print(f"  rows        {intake.n_rows_raw} raw -> {len(plan.dev_idx)} dev + {len(plan.holdout_idx)} holdout"
-          f" (locked), {plan.n_folds} CV folds")
+          f" (locked), CV {plan.describe()}")
     print(f"  features    {len(r.numeric)} numeric, {len(r.categorical)} categorical, "
           f"{len(r.datetime)} date, {len(r.text)} text   (ignored: {len(r.id)} id, {len(r.constant)} constant)")
     if intake.test is not None:
@@ -111,7 +112,7 @@ def cmd_eval(a) -> None:
         print("no previous best; this is now the best pipeline")
         return
     best, _ = current
-    d = decide(r, best)
+    d = decide(r, best, test_train_ratio=store.plan.test_train_ratio())
     print(f"vs best ({best.label}, {best.mean:.4f}): {'KEEP' if d.keep else 'REVERT'} - {d.reason}")
     store.log({"event": "decision", "candidate": r.eval_id, "best": best.eval_id, **d.to_dict()})
     if d.keep and not a.no_update:
@@ -215,7 +216,7 @@ def cmd_agent(a) -> None:
         sys.exit(f"error: {e}")
     llm = LLMClient(chain, cache=LLMCache(a.cache), mode=a.cache_mode)
     cfg = AgentConfig(max_evals=a.max_evals, patience=a.patience, time_limit_s=a.time_limit * 60,
-                      max_tokens=a.max_tokens, eval_timeout_s=a.eval_timeout)
+                      max_tokens=a.max_tokens, eval_timeout_s=a.eval_timeout, alpha=a.alpha)
     print(f"LLM chain: {', '.join(map(str, chain))}   cache: {a.cache} ({a.cache_mode})")
     try:
         agent = Agent(store, llm, ex, cfg, allow_unsafe_local=a.unsafe_local)
@@ -312,6 +313,7 @@ def cmd_run(a) -> None:
             a.train, a.target, test_path=a.test, sample_submission_path=a.sample_submission,
             task_type=a.task, metric=a.metric, id_col=a.id_col, time_col=a.time_col,
             group_col=a.group_col, holdout_frac=a.holdout_frac, n_folds=a.folds, seed=a.seed,
+            n_repeats=a.repeats,
         )
         plan = make_split(intake.train, intake.spec)
         chain = parse_chain(a.llm)
@@ -324,7 +326,7 @@ def cmd_run(a) -> None:
         print(f"  ! {w}")
     llm = LLMClient(chain, cache=LLMCache(a.cache), mode=a.cache_mode)
     cfg = AgentConfig(max_evals=a.max_evals, patience=a.patience, time_limit_s=a.time_limit * 60,
-                      max_tokens=a.max_tokens, eval_timeout_s=a.eval_timeout)
+                      max_tokens=a.max_tokens, eval_timeout_s=a.eval_timeout, alpha=a.alpha)
     summary = Agent(store, llm, ex, cfg, allow_unsafe_local=a.unsafe_local).run()
     print(f"\nstopped: {summary.stop_reason}   evaluations: {summary.evals_used}   kept: {summary.kept}")
     if store.get_best() is None:
@@ -362,6 +364,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--group-col")
     i.add_argument("--holdout-frac", type=float, default=DEFAULT_HOLDOUT_FRAC)
     i.add_argument("--folds", type=int, default=DEFAULT_N_FOLDS)
+    i.add_argument("--repeats", type=int, default=DEFAULT_N_REPEATS, help="CV repeats (random/group splits)")
     i.add_argument("--seed", type=int, default=DEFAULT_SEED)
     i.add_argument("--runs-dir", default="runs")
     i.set_defaults(func=cmd_init)
@@ -389,6 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag = with_run(sub, "agent", "run the LLM improve loop", cmd_agent)
     ag.add_argument("--llm", default="groq,gemini", help="provider chain, e.g. groq,gemini:gemini-3.5-flash")
     ag.add_argument("--max-evals", type=int, default=10)
+    ag.add_argument("--alpha", type=float, default=DEFAULT_ALPHA, help="keep threshold for the corrected t-test")
     ag.add_argument("--patience", type=int, default=3)
     ag.add_argument("--time-limit", type=float, default=30, help="minutes")
     ag.add_argument("--max-tokens", type=int, default=400_000, help="live LLM token budget")
@@ -424,6 +428,8 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--task", choices=["binary", "multiclass", "regression"])
     rn.add_argument("--holdout-frac", type=float, default=DEFAULT_HOLDOUT_FRAC)
     rn.add_argument("--folds", type=int, default=DEFAULT_N_FOLDS)
+    rn.add_argument("--repeats", type=int, default=DEFAULT_N_REPEATS)
+    rn.add_argument("--alpha", type=float, default=DEFAULT_ALPHA, help="keep threshold for the corrected t-test")
     rn.add_argument("--seed", type=int, default=DEFAULT_SEED)
     rn.add_argument("--runs-dir", default="runs")
     rn.add_argument("--executor", default="docker", choices=["docker", "local"])

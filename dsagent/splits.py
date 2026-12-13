@@ -4,6 +4,10 @@ The split follows the data's structure:
   * random - stratified for classification
   * group  - no group appears on both sides of any split
   * time   - the holdout is the latest period; every fold trains on the past
+
+Random and group splits are repeated (default 2 x 5 folds) with different
+shuffles, so the keep/revert test gets more paired comparisons. The holdout is
+the same for every repeat. Time splits cannot be reshuffled and use one repeat.
 """
 
 from __future__ import annotations
@@ -14,7 +18,6 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import (
-    GroupKFold,
     GroupShuffleSplit,
     KFold,
     StratifiedGroupKFold,
@@ -36,12 +39,28 @@ class SplitPlan:
     seed: int
     holdout_idx: list[int]  # row positions in the cleaned train frame
     dev_idx: list[int]  # row positions in the cleaned train frame
-    folds: list[tuple[list[int], list[int]]]  # positions within the dev frame
+    folds: list[tuple[list[int], list[int]]]  # positions within the dev frame, all repeats
     notes: list[str]
+    n_repeats: int = 1
+
+    @property
+    def n_fits(self) -> int:
+        """Model fits per evaluation (folds x repeats)."""
+        return len(self.folds)
 
     @property
     def n_folds(self) -> int:
-        return len(self.folds)
+        """Folds per repeat."""
+        return len(self.folds) // max(self.n_repeats, 1)
+
+    def describe(self) -> str:
+        return (f"{self.n_folds} folds x {self.n_repeats} repeats" if self.n_repeats > 1
+                else f"{self.n_folds} folds")
+
+    def test_train_ratio(self) -> float:
+        """Average validation/training size ratio (used by the corrected t-test)."""
+        r = [len(va) / max(len(tr), 1) for tr, va in self.folds]
+        return float(np.mean(r)) if r else 0.25
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -87,12 +106,15 @@ def _random_split(df: pd.DataFrame, spec: TaskSpec) -> SplitPlan:
         if min_count < k:
             notes.append(f"reduced folds from {k} to {min_count} because a class is very rare")
             k = min_count
-        cv = StratifiedKFold(n_splits=k, shuffle=True, random_state=spec.seed)
-        folds = cv.split(np.zeros(len(dev_idx)), y_dev)
-    else:
-        cv = KFold(n_splits=k, shuffle=True, random_state=spec.seed)
-        folds = cv.split(np.zeros(len(dev_idx)))
-    return SplitPlan("random", spec.seed, hold_idx.tolist(), dev_idx.tolist(), _as_lists(folds), notes)
+    folds = []
+    for r in range(spec.n_repeats):
+        if spec.is_classification:
+            cv = StratifiedKFold(n_splits=k, shuffle=True, random_state=spec.seed + r)
+            folds += _as_lists(cv.split(np.zeros(len(dev_idx)), y_dev))
+        else:
+            cv = KFold(n_splits=k, shuffle=True, random_state=spec.seed + r)
+            folds += _as_lists(cv.split(np.zeros(len(dev_idx))))
+    return SplitPlan("random", spec.seed, hold_idx.tolist(), dev_idx.tolist(), folds, notes, spec.n_repeats)
 
 
 # ----------------------------------------------------------------------------- group
@@ -121,12 +143,24 @@ def _group_split(df: pd.DataFrame, spec: TaskSpec) -> SplitPlan:
         raise SplitError("not enough groups left for cross-validation")
     if k < spec.n_folds:
         notes.append(f"reduced folds to {k} (number of groups)")
-    if spec.is_classification:
-        cv = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=spec.seed)
-        folds = cv.split(np.zeros(len(dev_idx)), y_dev, groups=g_dev)
-    else:
-        folds = GroupKFold(n_splits=k).split(np.zeros(len(dev_idx)), groups=g_dev)
-    return SplitPlan("group", spec.seed, hold_idx.tolist(), dev_idx.tolist(), _as_lists(folds), notes)
+    folds = []
+    for r in range(spec.n_repeats):
+        if spec.is_classification:
+            cv = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=spec.seed + r)
+            folds += _as_lists(cv.split(np.zeros(len(dev_idx)), y_dev, groups=g_dev))
+        else:
+            folds += _as_lists(_shuffled_group_folds(g_dev, k, spec.seed + r))
+    return SplitPlan("group", spec.seed, hold_idx.tolist(), dev_idx.tolist(), folds, notes, spec.n_repeats)
+
+
+def _shuffled_group_folds(groups: np.ndarray, k: int, seed: int):
+    """Assign whole groups to k folds at random (GroupKFold cannot be reshuffled)."""
+    rng = np.random.default_rng(seed)
+    uniq = rng.permutation(np.unique(groups))
+    fold_of = {g: i % k for i, g in enumerate(uniq)}
+    assign = np.array([fold_of[g] for g in groups])
+    pos = np.arange(len(groups))
+    return [(pos[assign != f], pos[assign == f]) for f in range(k)]
 
 
 # ----------------------------------------------------------------------------- time
@@ -167,6 +201,8 @@ def _time_split(df: pd.DataFrame, spec: TaskSpec) -> SplitPlan:
         va = np.where(np.isin(t_dev, va_times))[0]
         folds.append((tr, va))
     notes.append("time folds use an expanding window; the earliest rows are never validated")
+    if spec.n_repeats > 1:
+        notes.append("time-based folds cannot be reshuffled, so CV is not repeated")
     return SplitPlan(
         "time", spec.seed, sorted(map(int, hold_idx)), [int(i) for i in dev_idx], _as_lists(folds), notes
     )

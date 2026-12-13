@@ -26,6 +26,14 @@ from .store import RunStore
 
 e = html.escape
 
+
+def md(text: str) -> str:
+    """Escape, then render the little markdown LLMs use: **bold** and `code`."""
+    out = e(text or "")
+    out = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out)
+    out = re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
+    return out
+
 # ----------------------------------------------------------------------------- facts
 
 
@@ -88,6 +96,15 @@ def gather(store: RunStore) -> Facts:
     )
 
 
+def _idea_of(f: Facts, row: dict) -> str:
+    """The idea a row tests: repairs inherit the idea of their first attempt."""
+    if row["attempt"] and row["attempt"] > 0:
+        first = next((r for r in f.iterations if r["iteration"] == row["iteration"] and r["attempt"] == 0), None)
+        if first and first["hypothesis"]:
+            return first["hypothesis"]
+    return row["hypothesis"] or ""
+
+
 def facts_json(f: Facts) -> dict[str, Any]:
     """Numbers the LLM summary may use, pre-formatted with 4 decimals."""
     r4 = lambda x: None if x is None else f"{x:.4f}"
@@ -97,8 +114,14 @@ def facts_json(f: Facts) -> dict[str, Any]:
         "metric": f"{f.metric} ({'higher' if f.higher_better else 'lower'} is better)",
         "baselines_cv": {b["label"].removeprefix("baseline_"): r4(b["mean"]) for b in f.baselines},
         "start": {"pipeline": f.start["label"], "cv_mean": r4(f.start["mean"])} if f.start else None,
-        "experiments": [{"idea": r["hypothesis"], "cv_mean": r4(r["mean"]), "decision": r["decision"]}
-                        for r in f.iterations if r["decision"] in ("keep", "revert")],
+        "kept_changes_in_order": [
+            {"change": _idea_of(f, r), "gain_vs_previous_best": r4(r["mean_delta"]),
+             "p_value": r4(r.get("p_value")), "cv_after": r4(r["mean"])}
+            for r in f.iterations if r["decision"] == "keep"],
+        "reverted_ideas": [
+            {"idea": _idea_of(f, r), "difference_vs_best": r4(r["mean_delta"]), "p_value": r4(r.get("p_value"))}
+            for r in f.iterations if r["decision"] == "revert"],
+        "total_gain_vs_start": r4(f.best.mean - f.start["mean"]) if f.best and f.start else None,
         "failed_attempts": sum(1 for r in f.iterations if r["decision"] in ("failed", "")),
         "final": {"pipeline": f.best.label, "cv_mean": r4(f.best.mean), "cv_std": r4(f.best.std)} if f.best else None,
         "holdout": ({"score": r4(f.holdout["score"]), "ci95_low": r4(f.holdout["ci95"][0]),
@@ -117,8 +140,12 @@ def deterministic_summary(f: Facts) -> str:
     parts = []
     if f.start:
         parts.append(f"Starting from {f.start['label']} ({f.metric} {f.start['mean']:.4f} in "
-                     f"{f.store.plan.n_folds}-fold cross-validation), the agent evaluated "
+                     f"cross-validation, {f.store.plan.describe()}), the agent evaluated "
                      f"{len(f.evaluated)} candidate pipelines from {f.ideas} ideas and kept {len(f.kept)}.")
+        if f.kept:
+            top = max(f.kept, key=lambda r: r["mean_delta"] or 0)
+            parts.append(f"The largest gain came from: {_idea_of(f, top).rstrip('.')} "
+                         f"({top['mean_delta']:+.4f}).")
     parts.append(f"The final pipeline, {f.best.label}, scores {f.best.mean:.4f} ± {f.best.std:.4f} in CV.")
     h = f.holdout
     if h and h.get("score") is not None:
@@ -138,9 +165,10 @@ def deterministic_summary(f: Facts) -> str:
 
 SUMMARY_SYSTEM = """You write the executive summary of an automated machine-learning report for a \
 technical reader. Use ONLY the facts in the JSON you are given. Copy every number exactly as written \
-in the facts; do not compute, round or invent numbers. Write 3 to 5 sentences: what was predicted, \
-how the score improved and which change mattered, which ideas did not help, and how trustworthy \
-the final holdout score is. Answer as <summary>...</summary>."""
+in the facts; do not compute, round or invent numbers. Write 3 to 5 plain-English sentences (never \
+use JSON field names such as cv_mean): what was predicted; which kept change contributed most \
+(judge by gain_vs_previous_best, the largest first, and say when a gain was small); which ideas did \
+not help; and how trustworthy the final holdout score is. Answer as <summary>...</summary>."""
 
 
 def _allowed_numbers(obj: Any) -> set[str]:
@@ -186,22 +214,20 @@ def llm_summary(f: Facts, llm: LLMClient) -> tuple[Optional[str], str]:
 
 
 def _nice_range(lo: float, hi: float) -> tuple[float, float, list[float]]:
+    """Padded axis range with 4-6 evenly spaced, round tick values."""
+    import math
+
     if hi - lo < 1e-9:
         lo, hi = lo - 0.01, hi + 0.01
     pad = (hi - lo) * 0.15
     lo, hi = lo - pad, hi + pad
-    step = 10 ** round(__import__("math").log10((hi - lo) / 4))
-    for mult in (1, 2, 2.5, 5, 10):
-        if (hi - lo) / (step * mult) <= 5:
-            step *= mult
-            break
-    import math
-    t0 = math.floor(lo / step) * step
+    raw = (hi - lo) / 6
+    mag = 10 ** math.floor(math.log10(raw))
+    step = min((m * mag for m in (1, 2, 2.5, 5, 10)), key=lambda c: abs(math.log(c / raw)))
+    t = math.ceil(lo / step - 1e-9) * step
     ticks = []
-    t = t0
     while t <= hi + 1e-12:
-        if t >= lo - 1e-12:
-            ticks.append(round(t, 10))
+        ticks.append(round(t, 10))
         t += step
     return lo, hi, ticks
 
@@ -211,7 +237,7 @@ def experiments_svg(f: Facts) -> str:
     failed = [r for r in f.iterations if r["decision"] not in ("keep", "revert")]
     if not pts or not f.start:
         return ""
-    W, H, L, R, T, B = 760, 320, 64, 24, 18, 66
+    W, H, L, R, T, B = 760, 330, 64, 24, 30, 66
     seq = [r for r in f.iterations]  # x positions follow the order of attempts
     n = len(seq)
     xs = {r["id"]: L + (i + 0.5) * (W - L - R) / n for i, r in enumerate(seq)}
@@ -219,9 +245,11 @@ def experiments_svg(f: Facts) -> str:
     lo, hi, ticks = _nice_range(min(vals), max(vals))
     y = lambda v: T + (hi - v) / (hi - lo) * (H - T - B)
     out = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="CV score of every experiment">']
+    step = ticks[1] - ticks[0] if len(ticks) > 1 else 0.01
+    dec = 0 if step >= 1 else min(4, max(2, len(f"{step:.6f}".rstrip("0").split(".")[1])))
     for t in ticks:
         out.append(f'<line x1="{L}" x2="{W - R}" y1="{y(t):.1f}" y2="{y(t):.1f}" class="grid"/>'
-                   f'<text x="{L - 8}" y="{y(t) + 4:.1f}" class="tick" text-anchor="end">{t:.3f}</text>')
+                   f'<text x="{L - 8}" y="{y(t) + 4:.1f}" class="tick" text-anchor="end">{t:.{dec}f}</text>')
     # starting point reference
     ys = y(f.start["mean"])
     out.append(f'<line x1="{L}" x2="{W - R}" y1="{ys:.1f}" y2="{ys:.1f}" class="ref"/>'
@@ -255,8 +283,7 @@ def experiments_svg(f: Facts) -> str:
         out.append(f'<g class="pt"><title>{tip}</title><path d="M{x - 4:.1f},{yb - 4}l8,8m0,-8l-8,8" class="failed"/>'
                    f'<circle cx="{x:.1f}" cy="{yb}" r="10" class="hit"/></g>')
     out.append(f'<text x="{L}" y="{H - 6}" class="tick">attempts in order →  (× = failed or rejected, not scored)</text>')
-    out.append(f'<text x="14" y="{T + 4}" class="tick" transform="rotate(-90 14 {T + 4})" text-anchor="end">'
-               f'CV {e(f.metric)}</text></svg>')
+    out.append(f'<text x="{L}" y="14" class="tick">CV {e(f.metric)} (mean over folds)</text></svg>')
     legend = ('<div class="legend"><span><i class="sw kept"></i>kept</span><span><i class="sw reverted"></i>'
               'reverted</span><span><i class="sw bestline"></i>best so far</span><span>× failed / rejected</span></div>')
     return legend + "".join(out)
@@ -380,8 +407,8 @@ def render(f: Facts, summary: Optional[str] = None, summary_note: str = "") -> s
     overview = [
         ("Task", f"{spec.task_type} ({'classes: ' + ', '.join(map(str, spec.class_labels)) if spec.class_labels else 'regression'})"),
         ("Metric", f"{f.metric} ({'higher' if f.higher_better else 'lower'} is better)"),
-        ("Rows", f"{n_dev} dev (5-fold CV) + {n_hold} holdout" + (f" + {len(test)} unlabelled test" if test is not None else "")),
-        ("Split", f"{spec.split_strategy}, {f.store.plan.n_folds} folds, seed {spec.seed}"),
+        ("Rows", f"{n_dev} dev (cross-validated) + {n_hold} holdout" + (f" + {len(test)} unlabelled test" if test is not None else "")),
+        ("Split", f"{spec.split_strategy}, {f.store.plan.describe()}, seed {spec.seed}"),
         ("Features", f"{len(roles.numeric)} numeric, {len(roles.categorical)} categorical, {len(roles.datetime)} date, "
                      f"{len(roles.text)} text; ignored: {', '.join(roles.id + roles.constant) or 'none'}"),
     ]
@@ -414,29 +441,42 @@ def render(f: Facts, summary: Optional[str] = None, summary_note: str = "") -> s
     plan_html = ""
     if plan.get("ideas"):
         plan_html = (f"<h2>Analysis and plan</h2><p class='note'>Written by {e(plan.get('provider', ''))}:"
-                     f"{e(plan.get('model', ''))} after reading the data checks, before any experiment.</p>")
+                     f"{e(plan.get('model', ''))} after reading the data checks, before any experiment. "
+                     "This is the model's reading of the checks: it was not verified against the data, so "
+                     "rely on the automatic checks above where the two differ.</p>")
         if plan.get("findings"):
-            plan_html += "<h3>Findings</h3><ul>" + "".join(f"<li>{e(x)}</li>" for x in plan["findings"]) + "</ul>"
-        plan_html += "<h3>Ranked ideas</h3><ol>" + "".join(f"<li>{e(x)}</li>" for x in plan["ideas"]) + "</ol>"
+            plan_html += "<h3>The model's findings</h3><ul>" + "".join(f"<li>{md(x)}</li>" for x in plan["findings"]) + "</ul>"
+        plan_html += "<h3>Ranked ideas</h3><ol>" + "".join(f"<li>{md(x)}</li>" for x in plan["ideas"]) + "</ol>"
 
     # --- experiments
     rows = []
     for b in f.baselines:
         rows.append(f"<tr><td>{e(b['label'])}</td><td>baseline</td><td class='num'>{b['mean']:.4f} ± {b['std']:.4f}</td>"
-                    f"<td></td><td class='keep'>{'start' if f.start and b['label'] == f.start['label'] else ''}</td></tr>")
+                    f"<td></td><td></td><td class='keep'>{'start' if f.start and b['label'] == f.start['label'] else ''}</td></tr>")
     for r in f.iterations:
         tag = f"{r['iteration']}.{r['attempt']}"
         score = f"{r['mean']:.4f} ± {r['std']:.4f}" if r["mean"] is not None else "-"
         dec = r["decision"] or r["status"] or ""
         delta = f"{r['mean_delta']:+.4f}" if r["mean_delta"] is not None else ""
-        hyp = e(r["hypothesis"] or "")
-        why = f"<div class='note'>{e(r['rationale'])}</div>" if r["rationale"] else ""
+        pval = f"{r['p_value']:.3f}" if r.get("p_value") is not None else ""
+        if r["attempt"]:
+            hyp = (f"<span class='note'>fix of {r['iteration']}.0:</span> {md(_idea_of(f, r))}"
+                   f"<div class='note'>fix: {md(r['hypothesis'] or '')}</div>")
+        else:
+            hyp = md(r["hypothesis"] or "")
+        why = f"<div class='note'>{md(r['rationale'])}</div>" if r["rationale"] else ""
         text = r["reason"] or ""
+        if r["decision"] in ("keep", "revert") and r.get("p_value") is not None:
+            folds = re.search(r"better on \d+/\d+ folds", text)
+            text = text.split(" (")[0] + (f"; {folds.group(0)}" if folds else "")
         reason = f"<div class='note'>{e(text if len(text) <= 140 else text[:139] + '…')}</div>"
         rows.append(f"<tr><td>{tag}</td><td class='hyp'>{hyp}{why}</td><td class='num'>{score}</td><td class='num'>{delta}</td>"
-                    f"<td><span class='{e(dec)}'>{e(dec.upper())}</span>{reason}</td></tr>")
+                    f"<td class='num'>{pval}</td><td><span class='{e(dec)}'>{e(dec.upper())}</span>{reason}</td></tr>")
     exp_html = (experiments_svg(f) + "<table><tr><th>#</th><th>Hypothesis</th><th>CV mean ± std</th>"
-                "<th>Δ vs best</th><th>Decision</th></tr>" + "".join(rows) + "</table>")
+                "<th>Δ vs best</th><th>p</th><th>Decision</th></tr>" + "".join(rows) + "</table>"
+                + f"<p class='note'>p: one-sided corrected paired t-test across the {e(f.store.plan.describe())} "
+                  f"(Nadeau &amp; Bengio); a change is kept only if it improves the mean and p is below the "
+                  f"threshold.</p>")
 
     # --- final model
     final_html = ""
@@ -454,8 +494,9 @@ def render(f: Facts, summary: Optional[str] = None, summary_note: str = "") -> s
     protect = [
         f"The holdout ({n_hold} rows) was carved off before any modelling; its labels never entered a sandbox. "
         f"It was scored {n_hold_events} time(s).",
-        f"All candidates were compared on the same {f.store.plan.n_folds} fixed folds ({spec.split_strategy} split); "
-        "a change was kept only if it won on at least 4 of 5 folds and improved the mean.",
+        f"All candidates were compared on the same fixed folds ({e(f.store.plan.describe())}, {spec.split_strategy} "
+        "split); a change was kept only if it improved the mean and a corrected paired t-test across the folds "
+        "was significant, so noise-level gains were reverted.",
         f"Pipelines ran in the '{e(executor)}' executor"
         + (" (Docker: no network, read-only filesystem, CPU/RAM limits)" if executor == "docker" else "")
         + "; scores were computed outside the sandbox from the harness's own label copy.",
@@ -488,8 +529,8 @@ def render(f: Facts, summary: Optional[str] = None, summary_note: str = "") -> s
                    "would give a more realistic estimate.")
     lim.append("The agent explores a handful of ideas on a free-tier LLM; it is not an exhaustive search.")
 
-    summary_block = (f"<div class='summary'><p>{e(summary)}</p><p class='note'>{e(summary_note)}</p></div>" if summary
-                     else f"<div class='summary'><p>{e(deterministic_summary(f))}</p>"
+    summary_block = (f"<div class='summary'><p>{md(summary)}</p><p class='note'>{e(summary_note)}</p></div>" if summary
+                     else f"<div class='summary'><p>{md(deterministic_summary(f))}</p>"
                           f"<p class='note'>{e(summary_note or 'generated from the run data')}</p></div>")
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
@@ -516,6 +557,7 @@ def write_report(store: RunStore, llm: Optional[LLMClient] = None, path: Optiona
     summary, note = (None, "")
     if llm is not None and f.best is not None:
         summary, note = llm_summary(f, llm)
+        f.llm_calls = store.rows("llm_calls")  # include the summary call itself
     out = Path(path) if path else store.root / "report.html"
     out.write_text(render(f, summary, note), encoding="utf-8")
     store.log({"event": "report", "path": str(out), "summary": "llm" if summary else "deterministic"})

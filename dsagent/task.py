@@ -49,6 +49,7 @@ class TaskSpec:
     seed: int = 42
     holdout_frac: float = 0.2
     n_folds: int = 5
+    n_repeats: int = 2
 
     @property
     def n_classes(self) -> Optional[int]:

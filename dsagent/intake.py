@@ -16,7 +16,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 
-from .config import DEFAULT_HOLDOUT_FRAC, DEFAULT_LIMITS, DEFAULT_N_FOLDS, DEFAULT_SEED, Limits
+from .config import DEFAULT_HOLDOUT_FRAC, DEFAULT_LIMITS, DEFAULT_N_FOLDS, DEFAULT_N_REPEATS, DEFAULT_SEED, Limits
 from .metrics import DEFAULT_METRIC, get_metric, metrics_for
 from .task import ColumnRoles, TaskSpec
 
@@ -227,6 +227,7 @@ def run_intake(
     n_folds: int = DEFAULT_N_FOLDS,
     seed: int = DEFAULT_SEED,
     limits: Limits = DEFAULT_LIMITS,
+    n_repeats: int = DEFAULT_N_REPEATS,
 ) -> IntakeResult:
     train = load_table(train_path, limits, "train file")
     return intake_frames(
@@ -245,6 +246,7 @@ def run_intake(
         n_folds=n_folds,
         seed=seed,
         limits=limits,
+        n_repeats=n_repeats,
     )
 
 
@@ -262,6 +264,7 @@ def intake_frames(
     n_folds: int = DEFAULT_N_FOLDS,
     seed: int = DEFAULT_SEED,
     limits: Limits = DEFAULT_LIMITS,
+    n_repeats: int = DEFAULT_N_REPEATS,
 ) -> IntakeResult:
     """Same as :func:`run_intake` but for frames already in memory."""
     notes: list[str] = []
@@ -280,6 +283,8 @@ def intake_frames(
         raise IntakeError("holdout fraction must be between 0.05 and 0.5")
     if not 2 <= n_folds <= 10:
         raise IntakeError("number of folds must be between 2 and 10")
+    if not 1 <= n_repeats <= 5:
+        raise IntakeError("number of CV repeats must be between 1 and 5")
 
     # --- target -------------------------------------------------------------------
     n_raw = len(train)
@@ -357,6 +362,7 @@ def intake_frames(
         seed=seed,
         holdout_frac=holdout_frac,
         n_folds=n_folds,
+        n_repeats=n_repeats,
     )
 
     # --- test file ----------------------------------------------------------------

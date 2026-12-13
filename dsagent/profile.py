@@ -65,7 +65,7 @@ def task_summary(store: RunStore) -> str:
         f"- metric: {spec.metric} ({'higher' if m.greater_is_better else 'lower'} is better)"
         f"{', needs predict_proba' if m.needs_proba else ''}",
         f"- training rows available to you (dev set): {len(dev_y)}; "
-        f"{store.plan.n_folds} fixed CV folds, {spec.split_strategy} split",
+        f"fixed CV: {store.plan.describe()}, {spec.split_strategy} split",
     ]
     if spec.is_classification:
         counts = np.bincount(dev_y.astype(int), minlength=spec.n_classes)

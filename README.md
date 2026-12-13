@@ -32,6 +32,19 @@ three, including one whose mean was higher but which won on only 2 of 5 folds (n
 three independent estimates rose by about 0.03, and the CV score lies inside the holdout's
 95% interval: the gain is real, not overfitting to the folds.
 
+### A weakness found in a real run, and fixed
+
+A later run kept three changes under the original rule ("better on at least 4 of 5 folds").
+The paired t-statistics of two of them were 0.24 and 0.47: noise. With 5 folds, a change that
+does nothing still wins 4 of them about 19% of the time, so over 9 comparisons one or two
+false "keeps" are expected. The rule was replaced and calibrated on the demo data:
+
+| Keep rule | False keeps among 110 comparisons with no real difference (same model, different seeds) | Real gains kept (3 known) |
+|---|---|---|
+| Old: better on at least 4 of 5 folds | 12.7% | 3 of 3 |
+| New: 2 x 5-fold CV, corrected paired t-test, p < 0.10 | 0.0% | 3 of 3 (p = 0.015, 0.003, 0.003) |
+
+
 ## Why this design
 
 An agent that tunes against its own validation data will eventually report a fake
@@ -43,7 +56,7 @@ score. Here the agent never controls its own evaluation:
 | Holdout stays honest | 20% of `train.csv` is carved off before any modelling. Its labels stay on the host, and it can be scored **once** per run (a second attempt is refused). |
 | Scores can't be faked | The sandbox returns predictions only. Metrics are computed on the host, from the host's own copy of the labels. |
 | Agent code is contained | The Docker sandbox runs with no network, a read-only filesystem, dropped capabilities, CPU/RAM/process limits and a non-root user, and is created fresh for every evaluation. |
-| No lucky "improvements" | A change is kept only if it beats the current best on at least 4 of 5 folds **and** improves the mean (paired comparison on the same folds). |
+| No lucky "improvements" | Every candidate is scored on the same 2 x 5 repeated folds. A change is kept only if it improves the mean **and** the corrected resampled paired t-test (Nadeau & Bengio, 2003) gives p < 0.10. The correction accounts for overlapping training sets, which make a plain t-test on CV folds too optimistic. |
 | Secrets aren't inherited | Sandboxed code starts with a stripped environment, so API keys in your shell are not visible to it. |
 | LLM code only runs sandboxed | The agent refuses to start with the local executor (tests opt in explicitly). |
 | The LLM never sees rows | Prompts contain only aggregates computed on the dev rows; holdout and test rows never reach the LLM. |
@@ -127,13 +140,14 @@ Before the loop, the automatic data checks run and the model writes a short anal
 ranked plan of ideas (one call). Each iteration it then sees the data profile, the data
 findings, its plan, the current best pipeline with its fold scores, and the full experiment
 history, and proposes ONE change. The harness checks the
-code, runs it in the sandbox, and keeps it only if it wins on at least 4 of 5 folds and
-improves the mean. Crashes are sent back with the traceback for up to 2 fixes.
+code, runs it in the sandbox, and keeps it only if it improves the mean and the corrected
+paired t-test across the repeated folds gives p < 0.10. Crashes are sent back with the traceback for up to 2 fixes.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--llm` | `groq,gemini` | Provider chain; on rate limits or errors the next one is used. `provider:model` picks a model. |
 | `--max-evals` | 10 | Sandbox evaluations of LLM code (fixes count too). |
+| `--alpha` | 0.10 | Keep threshold for the corrected paired t-test (lower = stricter). |
 | `--patience` | 3 | Stop after this many ideas in a row without improvement. |
 | `--time-limit` | 30 | Minutes. |
 | `--max-tokens` | 400000 | Live LLM tokens per run (cached replies are free). |
@@ -184,7 +198,7 @@ number in it appears in the run data; otherwise a summary generated from the dat
 | `--time-col` | Rows are ordered in time: the holdout is the latest period and every fold trains only on the past. |
 | `--group-col` | Rows share an entity (e.g. a customer): no group appears on both sides of a split. |
 | `--id-col` | ID column used in the submission (auto-detected when possible). |
-| `--holdout-frac`, `--folds`, `--seed` | Default 0.2, 5, 42. |
+| `--holdout-frac`, `--folds`, `--repeats`, `--seed` | Default 0.2, 5, 2, 42. Repeats apply to random and group splits; time splits use one. |
 
 For binary probability metrics, `submission.csv` holds the probability of the second class in
 sorted order (`init` prints the class order; `yes` in the demo).
@@ -228,7 +242,7 @@ dsagent/
   cli.py             command line interface
 docker/              sandbox image definition (pinned library versions)
 scripts/             demo data generator
-tests/               99 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
+tests/               110 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
 ```
 
 A run folder looks like this:

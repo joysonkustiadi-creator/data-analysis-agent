@@ -31,7 +31,7 @@ e.g. CatBoost cat_features); datetime columns are pandas datetime64; numeric col
 {versions}. Write code for exactly these versions (e.g. scikit-learn >= 1.2 uses \
 OneHotEncoder(sparse_output=...), not sparse=...). For CatBoost pass allow_writing_files=False.
 6. Use random_state=task["seed"] where available and single-threaded training \
-(n_jobs=1 / thread_count=1). One evaluation ({n_folds} folds on {n_rows} rows) must finish \
+(n_jobs=1 / thread_count=1). One evaluation ({n_folds} model fits on {n_rows} rows) must finish \
 within {timeout} seconds.
 7. Return the COMPLETE file, not a diff. Do not repeat an experiment that was already tried.
 
@@ -134,7 +134,7 @@ def plan_message(profile: str, eda_text: str, baselines: str) -> str:
 
 {eda_text}
 
-## Baselines (5-fold CV)
+## Baselines (cross-validated)
 {baselines}
 
 Write the findings and the ranked experiment plan."""
