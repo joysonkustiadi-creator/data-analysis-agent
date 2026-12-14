@@ -121,3 +121,32 @@ def _items(block: str, limit: int) -> list[str]:
 def parse_plan(text: str) -> tuple[list[str], list[str]]:
     """(findings, ideas) from a planning reply; empty lists if the format was not followed."""
     return _items(_tag(text, "findings"), 6), _items(_tag(text, "ideas"), 8)
+
+
+# A plan idea counts as "not a tree ensemble" if it names one of these model families.
+_NON_TREE = re.compile(
+    r"(?<!non-)(?<!non )\b(logistic|ridge|lasso|elastic ?net|linear (model|regression|classifier|svm|svc)"
+    r"|sgd|svm|svc|svr|support vector|discriminant|lda|naive bayes|k-?nearest|knn|mlp|neural)", re.I)
+LINEAR_IDEA = ("(added by the harness) Try a regularized linear model (logistic regression for "
+               "classification, ridge for regression) with imputed, standardized numerics and one-hot "
+               "categoricals, to test whether a simpler model family does better than tree ensembles.")
+
+
+def is_non_tree(idea: str) -> bool:
+    return bool(_NON_TREE.search(idea))
+
+
+def ensure_non_tree_early(ideas: list[str], within: int = 3) -> tuple[list[str], str]:
+    """Make sure a non-tree model is among the first `within` ideas: move the first one the
+    plan has forward, or insert a generic linear-model idea. Returns (ideas, note)."""
+    if not ideas or any(is_non_tree(i) for i in ideas[:within]):
+        return ideas, ""
+    pos = min(within, len(ideas)) - 1 if len(ideas) >= within else len(ideas)
+    for j, idea in enumerate(ideas):
+        if is_non_tree(idea):
+            out = ideas[:j] + ideas[j + 1:]
+            out.insert(pos, idea)
+            return out, f"moved plan idea {j + 1} (a non-tree model) to position {pos + 1}"
+    out = list(ideas)
+    out.insert(pos, LINEAR_IDEA)
+    return out, f"the plan had no non-tree model; added a linear-model idea at position {pos + 1}"

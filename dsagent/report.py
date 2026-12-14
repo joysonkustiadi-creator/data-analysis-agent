@@ -446,7 +446,10 @@ def render(f: Facts, summary: Optional[str] = None, summary_note: str = "") -> s
                      "rely on the automatic checks above where the two differ.</p>")
         if plan.get("findings"):
             plan_html += "<h3>The model's findings</h3><ul>" + "".join(f"<li>{md(x)}</li>" for x in plan["findings"]) + "</ul>"
-        plan_html += "<h3>Ranked ideas</h3><ol>" + "".join(f"<li>{md(x)}</li>" for x in plan["ideas"]) + "</ol>"
+        plan_html += ("<h3>Ranked ideas</h3><p class='note'>The experiments worked through these in order. "
+                      + (f"The harness {e(plan['adjusted'])}, so that a model other than a tree ensemble "
+                         "is tested early. " if plan.get("adjusted") else "")
+                      + "</p><ol>" + "".join(f"<li>{md(x)}</li>" for x in plan["ideas"]) + "</ol>")
 
     # --- experiments
     rows = []

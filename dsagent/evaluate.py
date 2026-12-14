@@ -285,12 +285,30 @@ def predict_test(
     test = store.load_test()
     if test is None:
         raise RuntimeError("this run has no test file")
+    eval_id, preds = fit_all_predict_test(store, pipeline_code, executor, timeout_s)
+    sub = build_submission(store, test, preds)
+    out_path = Path(out_path) if out_path else store.root / "submission.csv"
+    sub.to_csv(out_path, index=False)
+    store.log({"event": "predict_test", "eval_id": eval_id, "path": str(out_path), "rows": len(sub)})
+    return out_path
+
+
+def fit_all_predict_test(
+    store: RunStore, pipeline_code: str, executor: Executor, timeout_s: Optional[int] = None
+) -> tuple[str, Predictions]:
+    """Fit on every labelled row (dev + holdout) and predict the test features.
+
+    Callers must make sure the holdout was already scored (predict_test does), or
+    that the holdout is not used as an estimate at all (the benchmark baselines).
+    """
+    test = store.load_test()
+    if test is None:
+        raise RuntimeError("this run has no test file")
     spec = store.spec
     m = get_metric(spec.metric)
     dev = pd.read_parquet(store.shared_dir / "dev.parquet")
     hold = pd.read_parquet(store.host_dir / "holdout.parquet")
     full = pd.concat([dev, hold], ignore_index=True)
-
     eval_id, out_dir, res, runner = _run_sandbox(
         store, "test", "fit_predict", pipeline_code, executor,
         {"train.parquet": full, "predict.parquet": test}, timeout_s,
@@ -300,11 +318,18 @@ def predict_test(
         raise RuntimeError(f"test prediction failed ({status} at {stage}): {err}")
     preds = _read_predictions(pd.read_parquet(out_dir / "preds.parquet"), np.arange(len(test)),
                               spec.task_type, spec.n_classes, m.needs_proba)
-    sub = build_submission(store, test, preds)
-    out_path = Path(out_path) if out_path else store.root / "submission.csv"
-    sub.to_csv(out_path, index=False)
-    store.log({"event": "predict_test", "eval_id": eval_id, "path": str(out_path), "rows": len(sub)})
-    return out_path
+    return eval_id, preds
+
+
+def load_test_predictions(store: RunStore) -> Optional[Predictions]:
+    """Predictions behind the latest submission.csv of a run (None if there is none)."""
+    events = [e for e in store.read_log() if e["event"] == "predict_test"]
+    if not events:
+        return None
+    spec = store.spec
+    m = get_metric(spec.metric)
+    df = pd.read_parquet(store.evals_dir / events[-1]["eval_id"] / "out" / "preds.parquet")
+    return _read_predictions(df, np.arange(len(df)), spec.task_type, spec.n_classes, m.needs_proba)
 
 
 def build_submission(store: RunStore, test: pd.DataFrame, preds: Predictions) -> pd.DataFrame:

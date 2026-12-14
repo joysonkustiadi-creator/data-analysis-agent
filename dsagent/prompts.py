@@ -33,7 +33,12 @@ OneHotEncoder(sparse_output=...), not sparse=...). For CatBoost pass allow_writi
 6. Use random_state=task["seed"] where available and single-threaded training \
 (n_jobs=1 / thread_count=1). One evaluation ({n_folds} model fits on {n_rows} rows) must finish \
 within {timeout} seconds.
-7. Return the COMPLETE file, not a diff. Do not repeat an experiment that was already tried.
+7. Return the COMPLETE file, not a diff. Do not repeat an experiment that was already tried. \
+Make exactly ONE change per experiment so its effect can be measured; if several ideas in a row \
+did not help, try a different model family instead of more tweaks.
+8. Tree models (LightGBM, XGBoost, CatBoost, random forests) are unaffected by monotonic transforms \
+of a single feature (log, scaling, rank or quantile transforms), so never spend an experiment on \
+those for a tree model; they only matter for linear, distance-based or neural models.
 
 Answer in exactly this format, replacing every "..." with your own text:
 <hypothesis>...</hypothesis>
@@ -70,6 +75,7 @@ def propose_message(
     history: str,
     evals_left: int,
     keep_rule: str,
+    directive: str = "Propose the next experiment.",
 ) -> str:
     analysis_block = f"\n\n{analysis}" if analysis else ""
     return f"""{profile}{analysis_block}
@@ -89,7 +95,14 @@ def propose_message(
 ## Budget and rules
 {evals_left} evaluations left. {keep_rule}
 
-Propose the next experiment."""
+{directive}"""
+
+
+def plan_directive(number: int, idea: str) -> str:
+    return (f"Implement idea {number} of your plan now:\n{number}. {idea}\n"
+            "Apply it to the current best pipeline. If the idea tunes a model that has since been "
+            "replaced, apply the same kind of change to the current model; if it names a different "
+            "model family, switch to that family. Make only this change.")
 
 
 def repair_message(status: str, stage: Optional[str], error: str, traceback_tail: Optional[str]) -> str:
@@ -124,9 +137,17 @@ Answer in exactly this format, replacing every "..." with your own text:
 1. ...
 </ideas>
 where <findings> holds 3 to 6 bullet points on what in this data matters for modelling, and \
-<ideas> holds 5 to 8 experiment ideas, most promising first. Each idea is ONE change to the \
-current best pipeline, followed by a short reason grounded in the findings. Avoid ideas the \
-findings argue against (for example, features with no signal)."""
+<ideas> holds 5 to 8 experiment ideas, most promising first. Rules for the ideas:
+- Each idea is exactly ONE change to the current best pipeline (never bundle several changes), \
+followed by a short reason grounded in the findings.
+- Cover at least two different model families, and put at least one model that is NOT a \
+tree ensemble (for example regularized logistic or linear regression with scaled numerics \
+and one-hot categoricals) among the first three ideas. On small or mostly additive data a \
+linear model can win, and the experiments run through the ideas in your order.
+- Tree models are unaffected by monotonic transforms of a single feature (log, scaling, \
+quantile), so never propose those for a tree model.
+- Ideas that the automatic checks argue against (for example, features with almost no signal \
+on their own) go last, if at all."""
 
 
 def plan_message(profile: str, eda_text: str, baselines: str) -> str:
@@ -146,6 +167,6 @@ def analysis_section(eda_text: Optional[str], ideas: Optional[list[str]]) -> str
         parts.append(eda_text)
     if ideas:
         numbered = "\n".join(f"{i}. {idea}" for i, idea in enumerate(ideas, 1))
-        parts.append("## Your experiment plan (written before the experiments; adapt it to the results)\n"
+        parts.append("## Your experiment plan (the experiments run through it in this order)\n"
                      + numbered)
     return "\n\n".join(parts)

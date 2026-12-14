@@ -1,0 +1,10 @@
+{
+  "metric": "roc_auc_ovr",
+  "task_type": "multiclass",
+  "test_rows": 212,
+  "flaml_budget_s": 120,
+  "dummy": 0.5,
+  "lightgbm": 0.921324,
+  "flaml": 0.913806,
+  "flaml_seconds": 120.0
+}

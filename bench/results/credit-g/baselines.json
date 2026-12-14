@@ -1,0 +1,10 @@
+{
+  "metric": "roc_auc",
+  "task_type": "binary",
+  "test_rows": 250,
+  "flaml_budget_s": 120,
+  "dummy": 0.5,
+  "lightgbm": 0.811352,
+  "flaml": 0.838095,
+  "flaml_seconds": 120.5
+}

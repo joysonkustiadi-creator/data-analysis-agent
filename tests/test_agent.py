@@ -212,6 +212,11 @@ def test_plan_is_made_once_and_shown_in_every_prompt(tmp_path, local):
     assert [c["purpose"] for c in store.rows("llm_calls")][0] == "plan"
     assert s.kept == 1
 
+    # the loop works through the plan in order: the first proposal is told to implement idea 1
+    assert "Implement idea 1 of your plan now" in backend.calls[1][1]["content"]
+    assert "Implement idea 2 of your plan now" in backend.calls[2][1]["content"]
+    assert store.state["plan_next"] == 2
+
     # a second run on the same store reuses the plan instead of asking again
     backend2 = ScriptedBackend([reply("Majority v2.", NO_BETTER + "#v2\n")])
     _agent(store, local, backend2, plan=True, patience=1).run()
@@ -233,3 +238,35 @@ def test_refuses_to_search_after_holdout_was_scored(tmp_path, local):
     score_holdout(store, DUMMY, local, n_boot=50)
     s = _agent(store, local, ExplodingBackend()).run()
     assert s.stop_reason == "holdout_already_scored"
+
+
+TREE_PLAN = """<findings>
+- Small data.
+</findings>
+<ideas>
+1. Replace LightGBM with CatBoost.
+2. Regularize LightGBM more strongly.
+3. Add class weights.
+4. Try XGBoost.
+</ideas>"""
+
+
+def test_plan_without_a_non_tree_model_gets_one_early_and_free_choice_after(tmp_path, local):
+    store = _store_with_dummy_best(tmp_path, local)
+    replies = [TREE_PLAN] + [reply(f"Idea {i}.", NO_BETTER + f"#{i}\n") for i in range(6)]
+    backend = ScriptedBackend(replies)
+    _agent(store, local, backend, plan=True, patience=6, max_evals=6).run()
+    plan = store.state["plan"]
+    assert len(plan["ideas"]) == 5 and plan["ideas"][2].startswith("(added by the harness)")
+    assert "added a linear-model idea at position 3" in plan["adjusted"]
+    proposes = [c[1]["content"] for c in backend.calls[1:]]
+    assert "Implement idea 3 of your plan now:\n3. (added by the harness)" in proposes[2]
+    assert "Implement idea 5 of your plan now" in proposes[4]
+    assert proposes[5].endswith("Propose the next experiment.")
+
+
+def test_follow_plan_can_be_switched_off(tmp_path, local):
+    store = _store_with_dummy_best(tmp_path, local)
+    backend = ScriptedBackend([PLAN_REPLY, reply("Majority.", NO_BETTER)])
+    _agent(store, local, backend, plan=True, follow_plan=False, patience=1).run()
+    assert backend.calls[1][1]["content"].endswith("Propose the next experiment.")

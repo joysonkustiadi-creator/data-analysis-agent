@@ -1,0 +1,21 @@
+{
+  "dataset": "credit-g",
+  "run": 0,
+  "seed": 42,
+  "agent_version": 2,
+  "run_dir": "bench\\runs\\credit-g\\agent0-20261214-004116",
+  "stop_reason": "patience",
+  "evals": 6,
+  "kept": 1,
+  "start_label": "baseline_lightgbm",
+  "start_cv": 0.728373015873016,
+  "best_label": "iter2",
+  "best_cv": 0.7626653439153439,
+  "llm_live_calls": 7,
+  "llm_tokens": 27182,
+  "status": "done",
+  "holdout": 0.8091005291005291,
+  "test": 0.826438,
+  "minutes": 17.2,
+  "report": "bench\\runs\\credit-g\\agent0-20261214-004116\\report.html"
+}

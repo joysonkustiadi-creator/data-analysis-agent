@@ -14,3 +14,5 @@ cache/
 
 # secrets (week 2 onwards)
 .env
+bench/data/
+bench/runs/

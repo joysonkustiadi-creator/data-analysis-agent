@@ -28,9 +28,10 @@ from .llm import LLMClient, LLMError, LLMResponse, ReplayMiss
 from .metrics import get_metric
 from .profile import describe
 from .eda import load_eda, run_eda
-from .prompts import (PLAN_SYSTEM, analysis_section, duplicate_message, plan_message, propose_message,
+from .prompts import (PLAN_SYSTEM, analysis_section, duplicate_message, plan_directive, plan_message,
+                      propose_message,
                       rejection_message, repair_message, system_prompt)
-from .proposal import Proposal, parse_plan, parse_reply
+from .proposal import Proposal, ensure_non_tree_early, parse_plan, parse_reply
 from .store import RunStore
 
 
@@ -47,6 +48,7 @@ class AgentConfig:
     max_output_tokens: int = 8000
     eda: bool = True    # run the automatic data checks before the loop
     plan: bool = True   # one LLM call that reads the checks and ranks ideas
+    follow_plan: bool = True   # work through the plan's ideas in order before free choice
 
 
 @dataclass
@@ -96,6 +98,7 @@ class Agent:
         self.evals_used = 0
         self.iteration = 0
         self.summary = AgentSummary(stop_reason="")
+        self.plan_idx: Optional[int] = None
         self.tried_hashes: set[str] = set()
 
     # -- small helpers ---------------------------------------------------------------
@@ -179,11 +182,14 @@ class Agent:
         eda = load_eda(self.store) if self.cfg.eda else None
         plan = self.store.state.get("plan") or {}
         analysis = analysis_section(eda.prompt_text() if eda else None, plan.get("ideas"))
+        directive = "Propose the next experiment."
+        if self.plan_idx is not None:
+            directive = plan_directive(self.plan_idx + 1, plan["ideas"][self.plan_idx])
         user = propose_message(
             describe(self.store), analysis, best.label,
             best.summary() + "\nfold scores: " + "  ".join(f"{x:.4f}" for x in best.fold_scores), path.read_text(encoding="utf-8"),
             self._baselines_text(), self._history_text(),
-            self.cfg.max_evals - self.evals_used, keep_rule,
+            self.cfg.max_evals - self.evals_used, keep_rule, directive,
         )
         return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
@@ -191,6 +197,11 @@ class Agent:
     def _one_idea(self) -> bool:
         """Run one idea (with repairs). Returns True if it improved the best."""
         self.iteration += 1
+        ideas = (self.store.state.get("plan") or {}).get("ideas") or []
+        nxt = self.store.state.get("plan_next", self.iteration - 1)
+        self.plan_idx = nxt if self.cfg.follow_plan and nxt < len(ideas) else None
+        if self.plan_idx is not None:
+            self.store.update_state(plan_next=nxt + 1)  # an idea is used once, whatever its outcome
         messages = self._messages()
         resp = self._chat(messages, "propose")
         attempt, kind = 0, "propose"
@@ -210,7 +221,8 @@ class Agent:
                     raise _Stop("max_evals")
                 self._check_limits()
                 self.tried_hashes.add(p.code_hash)
-                self.log(f"  [{self.iteration}.{attempt}] {p.hypothesis[:160]}")
+                tag = f"(plan {self.plan_idx + 1}) " if self.plan_idx is not None else ""
+                self.log(f"  [{self.iteration}.{attempt}] {tag}{p.hypothesis[:160]}")
                 result = evaluate_cv(self.store, p.code, self.executor, timeout_s=self.cfg.eval_timeout_s,
                                      label=f"iter{self.iteration}" + (f"_fix{attempt}" if attempt else ""))
                 self.evals_used += 1
@@ -255,9 +267,12 @@ class Agent:
         if not ideas:
             self.log("Plan: the model did not return a usable plan; continuing without one.")
             return
-        self.store.update_state(plan={"findings": findings, "ideas": ideas,
-                                      "provider": resp.provider, "model": resp.model})
-        self.log(f"Plan ({resp.provider}:{resp.model}): {len(ideas)} ranked ideas")
+        ideas, note = ensure_non_tree_early(ideas)
+        self.store.update_state(plan={"findings": findings, "ideas": ideas, "adjusted": note,
+                                      "provider": resp.provider, "model": resp.model},
+                                plan_next=0)
+        self.log(f"Plan ({resp.provider}:{resp.model}): {len(ideas)} ranked ideas"
+                 + (f"; harness {note}" if note else ""))
         for i, idea in enumerate(ideas, 1):
             self.log(f"  {i}. {idea[:150]}")
 

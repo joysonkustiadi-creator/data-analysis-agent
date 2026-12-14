@@ -217,6 +217,43 @@ def build_pipeline(task: dict):
 (`task["columns"]["numeric"]`, `["categorical"]`, `["datetime"]`, `["text"]`, `["id"]`).
 See `dsagent/baselines.py` for examples. The target arrives encoded: classes as 0..K-1.
 
+## Benchmark
+
+How good is the agent, compared with a do-nothing model, default LightGBM and an AutoML
+tool (FLAML)? Six public OpenML datasets: credit-g, kc1, phoneme (binary), cmc, vehicle
+(multiclass), abalone (regression). Each is split once into `train.csv` / `test.csv`; the
+test labels go to `answers.csv`, which only the scorer reads. Every method sees the same
+`train.csv` and is scored the same way on the hidden test set.
+
+```
+pip install "flaml[automl]"                 # host side only, never inside the sandbox
+python -m dsagent bench prepare             # download + split (needs internet)
+python -m dsagent bench baselines           # dummy, LightGBM, FLAML (120 s each)
+python -m dsagent bench agent --runs 2      # 2 agent runs per dataset, 8 evaluations each
+python -m dsagent bench report              # writes bench/RESULTS.md
+```
+
+### What the first benchmark runs showed, and the fix
+
+The first four runs (credit-g and vehicle, agent version 1) worked, but in every run the plan
+listed a logistic regression and the agent never tested it: it picked another tree booster
+(CatBoost, XGBoost) instead, and once log-transformed a feature for a tree model twice, which
+cannot change a tree's splits. Version 2 changes the loop rather than the wording:
+
+- the loop works through the plan in order, telling the model which idea to implement next
+  (free choice only after the plan is used up);
+- the harness checks the plan and makes sure a model that is not a tree ensemble is among the
+  first three ideas (moving one forward, or adding a regularized linear model);
+- the prompts state that monotonic transforms do not change tree models.
+
+Version 1 results are kept in `bench/results-v1/`. Each result file records its agent version,
+and `RESULTS.md` warns if versions are mixed.
+
+Agent runs use the free LLM tiers, so a full benchmark takes a few days. It is resumable:
+when the daily quota runs out the current run stops cleanly (exit code 2), and running the
+same command later replays every LLM reply already received from the cache and continues
+where it stopped. Finished runs are never redone. `--datasets credit-g,kc1` limits the set.
+
 ## Project layout
 
 ```
@@ -238,11 +275,12 @@ dsagent/
   eda.py             automatic data checks
   report.py          the HTML report (charts as inline SVG) and the number-checked summary
   finalize.py        holdout once + refit + submission + report
+  bench.py           benchmark: prepare datasets, baselines, agent runs, RESULTS.md
   env.py             .env loader
   cli.py             command line interface
 docker/              sandbox image definition (pinned library versions)
 scripts/             demo data generator
-tests/               110 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
+tests/               120 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
 ```
 
 A run folder looks like this:
@@ -263,5 +301,5 @@ runs/<run_id>/
 - [x] **Week 1:** harness (intake, split/lock, folds, Docker runner, host-side scoring, baselines, tests)
 - [x] **Week 2:** LLM layer (free tiers via the OpenAI-compatible API, fallback, record/replay cache), improve loop, SQLite log
 - [x] **Week 3:** data checks (EDA) and LLM plan, finalize stage, HTML report, one-command `run`
-- [ ] **Week 4:** benchmark vs. dummy, default LightGBM and FLAML on OpenML datasets
+- [ ] **Week 4:** statistically sound keep rule (done); benchmark vs. dummy, default LightGBM and FLAML on OpenML datasets
 - [ ] **Week 5:** Streamlit UI (live + replay), Hugging Face Space, demo video

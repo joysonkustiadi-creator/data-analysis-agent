@@ -10,6 +10,7 @@
     python -m dsagent finalize  --run runs/<id>            (holdout once + submission + report)
     python -m dsagent report    --run runs/<id>            (rebuild report.html)
     python -m dsagent run       --train data/train.csv --target churn [--test ...]   (everything)
+    python -m dsagent bench prepare|baselines|agent|report|all   (benchmark, see README)
     python -m dsagent llm-check [--llm groq,gemini]
     python -m dsagent show      --run runs/<id>
     python -m dsagent check-docker
@@ -339,6 +340,36 @@ def cmd_run(a) -> None:
     print(f"\nopen the report: {store.root / 'report.html'}")
 
 
+def cmd_bench(a) -> None:
+    from pathlib import Path as _P
+
+    from . import bench
+
+    d = _P(a.dir)
+    names = a.datasets.split(",") if a.datasets else None
+    if a.action in ("prepare", "all"):
+        if not bench.prepare(d, names) and a.action == "prepare":
+            sys.exit("no dataset could be prepared")
+    if a.action in ("baselines", "all"):
+        ex = _executor(a)
+        for name in names or bench.prepared(d):
+            bench.run_baselines(d, name, ex, flaml_budget_s=a.flaml_budget)
+    if a.action in ("agent", "all"):
+        from .llm import LLMCache, LLMClient, parse_chain
+
+        if a.executor == "local" and not a.unsafe_local:
+            sys.exit("error: LLM-written code must run in the Docker sandbox (or --unsafe-local for testing)")
+        ex = _executor(a)
+        llm = LLMClient(parse_chain(a.llm), cache=LLMCache(a.cache), mode=a.cache_mode)
+        cfg = bench.AgentBenchConfig(max_evals=a.max_evals, patience=a.patience, alpha=a.alpha)
+        complete = bench.run_all(d, llm, ex, a.runs, cfg, names)
+        if not complete:
+            print(bench.write_results(d))
+            sys.exit(2)
+    if a.action in ("report", "agent", "all"):
+        print(f"results: {bench.write_results(d)}")
+
+
 def cmd_check_docker(a) -> None:
     ok, msg = DockerExecutor().check()
     print(msg)
@@ -443,6 +474,22 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--unsafe-local", action="store_true")
     llm_opts(rn)
     rn.set_defaults(func=cmd_run)
+
+    bn = sub.add_parser("bench", help="benchmark on public OpenML datasets")
+    bn.add_argument("action", choices=["prepare", "baselines", "agent", "report", "all"])
+    bn.add_argument("--dir", default="bench")
+    bn.add_argument("--datasets", help="comma-separated subset, e.g. credit-g,kc1")
+    bn.add_argument("--runs", type=int, default=2, help="agent runs per dataset (different seeds)")
+    bn.add_argument("--max-evals", type=int, default=8)
+    bn.add_argument("--patience", type=int, default=4)
+    bn.add_argument("--alpha", type=float, default=DEFAULT_ALPHA)
+    bn.add_argument("--flaml-budget", type=int, default=120, help="seconds per dataset")
+    bn.add_argument("--executor", default="docker", choices=["docker", "local"])
+    bn.add_argument("--cpus", type=float, default=2.0)
+    bn.add_argument("--memory", default="4g")
+    bn.add_argument("--unsafe-local", action="store_true")
+    llm_opts(bn, summary=False)
+    bn.set_defaults(func=cmd_bench)
 
     lc = sub.add_parser("llm-check", help="check API keys and models with a tiny request")
     lc.add_argument("--llm", default="mistral,gemini,groq")

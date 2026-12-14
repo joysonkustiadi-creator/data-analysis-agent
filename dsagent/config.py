@@ -31,3 +31,7 @@ class Limits:
 
 
 DEFAULT_LIMITS = Limits()
+
+# Bumped whenever the agent's behaviour changes, so benchmark results from different versions are not mixed.
+# 1: free choice of the next idea (week 4a). 2: works through the plan in order; a non-tree model early.
+AGENT_VERSION = 2
