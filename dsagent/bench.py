@@ -42,7 +42,7 @@ DATASETS: list[dict[str, Any]] = [
     {"name": "phoneme", "openml_id": 1489},   # binary, 5404 rows, numeric
     {"name": "cmc", "openml_id": 23},         # multiclass (3), 1473 rows, mixed
     {"name": "vehicle", "openml_id": 54},     # multiclass (4), 846 rows, numeric
-    {"name": "abalone", "openml_id": 183},    # regression, 4177 rows, mixed
+    {"name": "abalone", "openml_id": 183, "task": "regression"},  # 4177 rows, mixed; target = ring count
 ]
 ID_COL = "row_id"
 INCOMPLETE = ("llm_unavailable", "replay_miss")
@@ -63,8 +63,10 @@ def _read_json(path: Path) -> Any:
 
 
 def prepare_frame(bench_dir: Path, name: str, df: pd.DataFrame, target: str, test_frac: float = 0.25,
-                  seed: int = 0, source: str = "") -> Path:
-    """Split one labelled table into train.csv / test.csv / answers.csv."""
+                  seed: int = 0, source: str = "", task: Optional[str] = None) -> Path:
+    """Split one labelled table into train.csv / test.csv / answers.csv.
+
+    `task` fixes the task type when guessing could go wrong (a count target read as text)."""
     from sklearn.model_selection import train_test_split
 
     out = Path(bench_dir) / "data" / name
@@ -73,9 +75,11 @@ def prepare_frame(bench_dir: Path, name: str, df: pd.DataFrame, target: str, tes
     for c in df.columns:  # OpenML categoricals -> plain strings so the CSV is unambiguous
         if isinstance(df[c].dtype, pd.CategoricalDtype):
             df[c] = df[c].astype(object).where(df[c].notna(), None)
+    if task == "regression":
+        df[target] = pd.to_numeric(df[target], errors="coerce")
     df = df[df[target].notna()].reset_index(drop=True)
     df.insert(0, ID_COL, np.arange(len(df)))
-    task = guess_task_type(df[target])
+    task = task or guess_task_type(df[target])
     strat = df[target].astype(str) if task != "regression" else None
     train, test = train_test_split(df, test_size=test_frac, random_state=seed, stratify=strat)
     train.to_csv(out / "train.csv", index=False)
@@ -98,24 +102,38 @@ def prepare(bench_dir: Path, datasets: Optional[list[str]] = None, log: Log = pr
             log(f"{d['name']:10s} already prepared")
             done.append(d["name"])
             continue
-        b, err = None, None
-        for attempt in range(3):  # OpenML is sometimes briefly unavailable
-            try:
-                b = fetch_openml(data_id=d["openml_id"], as_frame=True, parser="auto")
-                break
-            except Exception as e:  # noqa: BLE001 - network, missing dataset, ...
-                err = e
-                time.sleep(5 * (attempt + 1))
+        b, errors = _fetch(fetch_openml, d["openml_id"])
         if b is None:
-            log(f"{d['name']:10s} SKIPPED: could not download OpenML {d['openml_id']}: "
-                f"{type(err).__name__}: {str(err)[:400]}")
+            log(f"{d['name']:10s} SKIPPED: could not load OpenML {d['openml_id']}")
+            for parser, tb in errors:
+                log(f"   with parser={parser}:\n" + "\n".join("     " + ln for ln in tb.strip().splitlines()[-8:]))
             continue
         target = b.target_names[0] if isinstance(b.target_names, (list, tuple)) else b.target_names
-        prepare_frame(bench_dir, d["name"], b.frame, target, source=f"OpenML {d['openml_id']}")
+        prepare_frame(bench_dir, d["name"], b.frame, target, source=f"OpenML {d['openml_id']}",
+                      task=d.get("task"))
         meta = _read_json(Path(bench_dir) / "data" / d["name"] / "meta.json")
         log(f"{d['name']:10s} {meta['task_type']:10s} {meta['rows']:6d} rows, target {target!r}")
         done.append(d["name"])
     return done
+
+
+def _fetch(fetch_openml, data_id: int, sleep: Callable[[float], None] = time.sleep):
+    """Load one OpenML dataset. The default (pandas) ARFF reader fails on some files on some library
+    versions, so fall back to the pure-Python liac-arff reader. Returns (bunch or None, [(parser, traceback)])."""
+    import traceback
+
+    errors = []
+    for parser in ("auto", "liac-arff"):
+        for attempt in range(2):  # OpenML is sometimes briefly unavailable
+            try:
+                return fetch_openml(data_id=data_id, as_frame=True, parser=parser), errors
+            except Exception:  # noqa: BLE001 - network, parse errors, ...
+                tb = traceback.format_exc()
+                if attempt == 1 or not any(w in tb for w in ("URLError", "HTTPError", "Timeout", "ConnectionError")):
+                    errors.append((parser, tb))
+                    break
+                sleep(5)
+    return None, errors
 
 
 def prepared(bench_dir: Path) -> list[str]:
@@ -128,8 +146,9 @@ def prepared(bench_dir: Path) -> list[str]:
 
 def _new_store(bench_dir: Path, name: str, label: str, seed: int) -> RunStore:
     data = Path(bench_dir) / "data" / name
-    intake = run_intake(data / "train.csv", _read_json(data / "meta.json")["target"], test_path=data / "test.csv",
-                        id_col=ID_COL, seed=seed)
+    meta = _read_json(data / "meta.json")
+    intake = run_intake(data / "train.csv", meta["target"], test_path=data / "test.csv",
+                        id_col=ID_COL, seed=seed, task_type=meta["task_type"])
     run_id = f"{label}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     return RunStore.create(Path(bench_dir) / "runs" / name, intake, make_split(intake.train, intake.spec), run_id)
 

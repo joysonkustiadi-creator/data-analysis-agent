@@ -1,0 +1,21 @@
+{
+  "dataset": "abalone",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "run_dir": "bench\\runs\\abalone\\agent1-20261214-145525",
+  "stop_reason": "patience",
+  "evals": 4,
+  "kept": 0,
+  "start_label": "baseline_lightgbm",
+  "start_cv": 2.2423349784847746,
+  "best_label": "baseline_lightgbm",
+  "best_cv": 2.2423349784847746,
+  "llm_live_calls": 15,
+  "llm_tokens": 54561,
+  "status": "done",
+  "holdout": 2.099500094535841,
+  "test": 2.204605,
+  "minutes": 1.6,
+  "report": "bench\\runs\\abalone\\agent1-20261214-145525\\report.html"
+}

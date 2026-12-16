@@ -1,0 +1,21 @@
+{
+  "dataset": "cmc",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "run_dir": "bench\\runs\\cmc\\agent1-20261214-150051",
+  "stop_reason": "patience",
+  "evals": 5,
+  "kept": 0,
+  "start_label": "baseline_lightgbm",
+  "start_cv": 0.7110438756005365,
+  "best_label": "baseline_lightgbm",
+  "best_cv": 0.7110438756005365,
+  "llm_live_calls": 28,
+  "llm_tokens": 100629,
+  "status": "done",
+  "holdout": 0.6754028689379316,
+  "test": 0.710589,
+  "minutes": 38.4,
+  "report": "bench\\runs\\cmc\\agent1-20261214-150051\\report.html"
+}

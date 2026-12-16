@@ -1,0 +1,10 @@
+{
+  "metric": "rmse",
+  "task_type": "regression",
+  "test_rows": 1045,
+  "flaml_budget_s": 120,
+  "dummy": 3.243767,
+  "lightgbm": 2.204605,
+  "flaml": 2.14209,
+  "flaml_seconds": 121.8
+}

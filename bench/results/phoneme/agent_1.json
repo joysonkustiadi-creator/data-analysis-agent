@@ -1,0 +1,21 @@
+{
+  "dataset": "phoneme",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "run_dir": "bench\\runs\\phoneme\\agent1-20261216-104433",
+  "stop_reason": "patience",
+  "evals": 5,
+  "kept": 0,
+  "start_label": "baseline_lightgbm",
+  "start_cv": 0.9415394126162248,
+  "best_label": "baseline_lightgbm",
+  "best_cv": 0.9415394126162248,
+  "llm_live_calls": 17,
+  "llm_tokens": 62673,
+  "status": "done",
+  "holdout": 0.9455101412292665,
+  "test": 0.95362,
+  "minutes": 2.2,
+  "report": "bench\\runs\\phoneme\\agent1-20261216-104433\\report.html"
+}

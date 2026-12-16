@@ -1,0 +1,21 @@
+{
+  "dataset": "vehicle",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "run_dir": "bench\\runs\\vehicle\\agent1-20261216-104908",
+  "stop_reason": "patience",
+  "evals": 6,
+  "kept": 1,
+  "start_label": "baseline_lightgbm",
+  "start_cv": 0.919233035378964,
+  "best_label": "iter1_fix1",
+  "best_cv": 0.9344729476159206,
+  "llm_live_calls": 29,
+  "llm_tokens": 122800,
+  "status": "done",
+  "holdout": 0.93910852293936,
+  "test": 0.949159,
+  "minutes": 5.0,
+  "report": "bench\\runs\\vehicle\\agent1-20261216-104908\\report.html"
+}

@@ -8,7 +8,7 @@ import pytest
 
 from dsagent import bench
 from dsagent.llm import LLMCache, LLMClient, ModelSpec
-from tests.conftest import churn_frame, regression_frame
+from tests.conftest import churn_frame, multiclass_frame, regression_frame
 from tests.fakes import GOOD_LR, NO_BETTER, FatalError, ScriptedBackend, reply
 
 PLAN = "<findings>\n- numeric columns are skewed\n</findings>\n<ideas>\n1. Try a linear model.\n</ideas>"
@@ -121,3 +121,66 @@ def test_results_respect_metric_direction(tmp_path):
     data = json.loads((res / "agent_1.json").read_text())
     (res / "agent_1.json").write_text(json.dumps({**data, "agent_version": 2}))
     assert "WARNING: mixed versions" in bench.write_results(d).read_text(encoding="utf-8")
+
+
+def _bunch(frame, target):
+    from sklearn.utils import Bunch
+    return Bunch(frame=frame, target_names=[target])
+
+
+def test_fetch_falls_back_to_liac_arff_when_the_pandas_reader_fails():
+    frame = churn_frame(n=50)
+    seen = []
+
+    def fake_fetch(data_id, as_frame, parser):
+        seen.append(parser)
+        if parser == "auto":
+            raise TypeError("expected string or bytes-like object, got 'int'")
+        return _bunch(frame, "churn")
+
+    b, errors = bench._fetch(fake_fetch, 23, sleep=lambda s: None)
+    assert b is not None and seen == ["auto", "liac-arff"]  # a parse error is not retried with the same reader
+    assert errors[0][0] == "auto" and "got 'int'" in errors[0][1]
+
+
+def test_fetch_retries_network_errors_and_reports_both_readers():
+    from urllib.error import URLError
+    seen = []
+
+    def down(data_id, as_frame, parser):
+        seen.append(parser)
+        raise URLError("openml.org unreachable")
+
+    b, errors = bench._fetch(down, 23, sleep=lambda s: None)
+    assert b is None and seen == ["auto", "auto", "liac-arff", "liac-arff"]
+    assert [p for p, _ in errors] == ["auto", "liac-arff"] and "URLError" in errors[1][1]
+
+
+def test_prepare_logs_the_traceback_and_continues(tmp_path, monkeypatch):
+    import sklearn.datasets
+    frame = multiclass_frame(n=120)
+
+    def fake_fetch(data_id, as_frame, parser):
+        if data_id == 23:
+            return _bunch(frame, "label")
+        raise TypeError(f"broken file {data_id}")
+
+    monkeypatch.setattr(sklearn.datasets, "fetch_openml", fake_fetch)
+    lines = []
+    done = bench.prepare(tmp_path, ["cmc", "kc1"], log=lines.append)
+    assert done == ["cmc"] and bench.prepared(tmp_path) == ["cmc"]
+    text = "\n".join(lines)
+    assert "kc1        SKIPPED" in text and "with parser=liac-arff" in text and "broken file 1067" in text
+
+
+def test_count_target_read_as_text_becomes_regression(tmp_path):
+    df = regression_frame(n=300)
+    df["rings"] = (np.arange(300) % 28 + 1).astype(str)  # what a nominal ARFF reader returns
+    df = df.drop(columns=["price"])
+    bench.prepare_frame(tmp_path, "abalone", df, "rings", task="regression")
+    meta = json.loads((tmp_path / "data" / "abalone" / "meta.json").read_text())
+    assert meta["task_type"] == "regression"
+    store = bench._new_store(tmp_path, "abalone", "t", seed=42)
+    assert store.spec.task_type == "regression" and store.spec.metric == "rmse"
+    y = bench._answers(tmp_path, "abalone", store)
+    assert y.dtype == float and 1 <= y.min() and y.max() <= 28

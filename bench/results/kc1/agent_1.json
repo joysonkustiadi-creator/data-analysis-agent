@@ -1,0 +1,21 @@
+{
+  "dataset": "kc1",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "run_dir": "bench\\runs\\kc1\\agent1-20261216-104022",
+  "stop_reason": "patience",
+  "evals": 5,
+  "kept": 1,
+  "start_label": "baseline_lightgbm",
+  "start_cv": 0.7571662059584924,
+  "best_label": "iter1",
+  "best_cv": 0.782911776915989,
+  "llm_live_calls": 6,
+  "llm_tokens": 28920,
+  "status": "done",
+  "holdout": 0.8568382576911362,
+  "test": 0.798165,
+  "minutes": 2.4,
+  "report": "bench\\runs\\kc1\\agent1-20261216-104022\\report.html"
+}
