@@ -3,9 +3,13 @@
 An LLM agent that takes a CSV and a target column, runs ML experiments the way a
 data scientist would, and reports a score you can trust.
 
-**Status (week 3):** honest evaluation harness, automatic data checks, an LLM that plans
-and then runs experiments on free-tier models, and a self-contained HTML report. One command
-goes from a CSV to the report.
+**Status (week 4):** honest evaluation harness, automatic data checks, an LLM that plans
+and then runs experiments on free-tier models, a self-contained HTML report, and a benchmark
+on six public datasets. One command goes from a CSV to the report.
+
+**Benchmark in one line:** on six OpenML datasets the agent's final model beat or tied default
+LightGBM every time (5 better, 1 tie), but a 2-minute AutoML search (FLAML) still scored higher
+on 5 of 6. Details, and what that means, are in [Benchmark](#benchmark).
 
 ```
 train.csv ─► intake ─► split & lock ─► baselines ─► data checks (EDA) ─► LLM plan (ranked ideas)
@@ -20,7 +24,7 @@ test.csv  ───────────────────────�
                                                                               report.html
 ```
 
-### Result of a real run (demo churn data, Groq gpt-oss-120b, free tier)
+### Result of a real run (demo churn data, Groq gpt-oss-120b, free tier, original keep rule)
 
 | | CV AUC (5 folds) | Holdout AUC (480 untouched rows) | Hidden test AUC (600 rows) |
 |---|---|---|---|
@@ -219,11 +223,101 @@ See `dsagent/baselines.py` for examples. The target arrives encoded: classes as 
 
 ## Benchmark
 
-How good is the agent, compared with a do-nothing model, default LightGBM and an AutoML
-tool (FLAML)? Six public OpenML datasets: credit-g, kc1, phoneme (binary), cmc, vehicle
-(multiclass), abalone (regression). Each is split once into `train.csv` / `test.csv`; the
-test labels go to `answers.csv`, which only the scorer reads. Every method sees the same
-`train.csv` and is scored the same way on the hidden test set.
+How good is the agent, compared with a do-nothing model, default LightGBM and an AutoML tool
+(FLAML)? Six public OpenML datasets were each split once: 75% to `train.csv`, 25% to a hidden
+test set whose labels only the scorer reads. Every method gets the same `train.csv` and is
+scored the same way on the hidden test set. The agent ran twice per dataset (seeds 42 and 43)
+with a budget of 8 evaluations and patience 4, on free tiers (Groq gpt-oss-120b, Gemini as
+fallback) and a laptop CPU.
+
+### Results (agent version 2, hidden test set)
+
+| Dataset | Task | Metric | Dummy | Default LightGBM | FLAML (120 s) | Agent, mean of 2 runs |
+|---|---|---|---|---|---|---|
+| abalone | regression | RMSE (lower is better) | 3.2438 | 2.2046 | **2.1421** | 2.2000 |
+| cmc | 3 classes | ROC AUC (one-vs-rest) | 0.5000 | 0.7106 | **0.7523** | 0.7267 |
+| credit-g | binary | ROC AUC | 0.5000 | 0.8114 | **0.8381** | 0.8182 |
+| kc1 | binary | ROC AUC | 0.5000 | 0.7833 | **0.8369** | 0.7982 |
+| phoneme | binary | ROC AUC | 0.5000 | 0.9536 | **0.9667** | 0.9536 |
+| vehicle | 4 classes | ROC AUC (one-vs-rest) | 0.5000 | 0.9213 | 0.9138 | **0.9352** |
+
+- **Against default LightGBM:** 5 better, 1 tie, 0 worse. The keep rule only accepts changes
+  that are significantly better in cross-validation, so the agent never finished below the
+  model it started from.
+- **Against FLAML:** 1 better (vehicle), 5 worse, by 0.013 to 0.058.
+- **Cost:** about 77,000 LLM tokens per run (926,000 for all 12) and a median of 3.6 minutes.
+  A few runs took 17 to 38 minutes because of slow fallbacks and one laptop sleep.
+
+Per-run details (start and best CV, holdout, test, what was kept) are in
+[`bench/RESULTS.md`](bench/RESULTS.md); every run's HTML report is reproducible from the
+cached LLM replies.
+
+### What the results show
+
+**Where the agent does well:**
+- **It tests more than one model family.** A linear model was the first experiment in all 12
+  runs, and one was kept on four of six datasets. On kc1, logistic regression beat LightGBM by
+  +0.056 CV AUC (p = 0.012, better on 10 of 10 folds). On cmc, logistic regression with pairwise
+  interactions beat it by +0.043 (p = 0.002, 10 of 10). On credit-g and vehicle, a logistic
+  regression was kept in one of the two runs (p = 0.093 and 0.089). Of the 7 runs that kept a
+  change, 5 ended with a linear model.
+- **It rejects what doesn't help.** On phoneme, linear models scored 0.81 to 0.87 against
+  LightGBM's 0.94, and the agent kept LightGBM. Across the 12 runs, 63 candidates were
+  evaluated: 7 kept, 52 reverted (most were worse; some had a small gain that was not
+  significant) and 4 crashed.
+- **Every decision can be checked.** Each keep or revert comes with its fold scores and
+  p-value, in the log and the report.
+
+**Where it falls short:**
+- **It has no hyperparameter search.** The agent makes one change per evaluation and stops
+  after 4 to 8. FLAML tries hundreds of tuned configurations in 2 minutes. A model family
+  chosen without tuning can look much worse than it is: an ElasticNet with default settings
+  scored about as badly as the do-nothing model on abalone.
+- **Results depend on the plan.** cmc scored 0.743 in one run and 0.711 in the other, because
+  only the first run's plan included the logistic regression with interactions. Two runs per
+  dataset show this variance; they do not average it away.
+- **The LLM's library knowledge is sometimes out of date.** It used scikit-learn's removed
+  `base_estimator` argument twice; the repair step fixed both on the next try.
+
+**The honest summary:** the agent is a careful, auditable experimenter that reliably improves
+on a default model, but it does not beat a dedicated AutoML tool on raw score. The obvious
+next step is a tuning step for the kept model (for example a short Optuna search inside the
+sandbox), which would be measured on this same benchmark as version 3.
+
+### What the first benchmark runs showed, and the fix
+
+The first four runs (credit-g and vehicle, agent version 1) never tested a linear model. In
+every run the plan listed a logistic regression, but the agent picked another tree booster
+(CatBoost, XGBoost) instead. It also once log-transformed a feature for a tree model twice,
+which cannot change a tree's splits. Version 2 changes the loop rather than the wording:
+
+- the loop works through the plan in order, telling the model which idea to implement next
+  (free choice only after the plan is used up);
+- the harness checks the plan and makes sure a model that is not a tree ensemble is among the
+  first three ideas (moving one forward, or adding a regularized linear model);
+- the prompts state that monotonic transforms do not change tree models.
+
+On the two datasets both versions ran:
+
+| Dataset | Version 1 (free choice) | Version 2 (follows the plan) |
+|---|---|---|
+| credit-g | 0.8170 | 0.8182 |
+| vehicle | 0.9213 (nothing kept in either run) | 0.9352 (logistic regression kept in one run) |
+
+Version 1 results are kept in [`bench/results-v1/`](bench/results-v1/). Each result file
+records its agent version, and `RESULTS.md` warns if versions are mixed.
+
+### Caveats
+
+- The test sets have 212 to 1,351 rows, so differences below about 0.01 are within noise.
+- These datasets are public and well known, so the LLM may have seen them during training.
+  The agent only sees column names and aggregate statistics, never rows.
+- FLAML gets a fixed time budget and the agent a fixed number of evaluations, so they are
+  compared on outcome, not on equal compute.
+- Two runs per dataset is the minimum to show run-to-run variance, not enough to estimate it
+  well.
+
+### Running it
 
 ```
 pip install "flaml[automl]"                 # host side only, never inside the sandbox
@@ -233,26 +327,10 @@ python -m dsagent bench agent --runs 2      # 2 agent runs per dataset, 8 evalua
 python -m dsagent bench report              # writes bench/RESULTS.md
 ```
 
-### What the first benchmark runs showed, and the fix
-
-The first four runs (credit-g and vehicle, agent version 1) worked, but in every run the plan
-listed a logistic regression and the agent never tested it: it picked another tree booster
-(CatBoost, XGBoost) instead, and once log-transformed a feature for a tree model twice, which
-cannot change a tree's splits. Version 2 changes the loop rather than the wording:
-
-- the loop works through the plan in order, telling the model which idea to implement next
-  (free choice only after the plan is used up);
-- the harness checks the plan and makes sure a model that is not a tree ensemble is among the
-  first three ideas (moving one forward, or adding a regularized linear model);
-- the prompts state that monotonic transforms do not change tree models.
-
-Version 1 results are kept in `bench/results-v1/`. Each result file records its agent version,
-and `RESULTS.md` warns if versions are mixed.
-
-Agent runs use the free LLM tiers, so a full benchmark takes a few days. It is resumable:
-when the daily quota runs out the current run stops cleanly (exit code 2), and running the
-same command later replays every LLM reply already received from the cache and continues
-where it stopped. Finished runs are never redone. `--datasets credit-g,kc1` limits the set.
+The free LLM quota may run out partway. Runs are resumable: when the quota runs out, the
+current run stops cleanly (exit code 2), and running the same command later replays every
+LLM reply already received from the cache and continues where it stopped. Finished runs are
+never redone. `--datasets credit-g,kc1` limits the set.
 
 ## Project layout
 
@@ -301,5 +379,5 @@ runs/<run_id>/
 - [x] **Week 1:** harness (intake, split/lock, folds, Docker runner, host-side scoring, baselines, tests)
 - [x] **Week 2:** LLM layer (free tiers via the OpenAI-compatible API, fallback, record/replay cache), improve loop, SQLite log
 - [x] **Week 3:** data checks (EDA) and LLM plan, finalize stage, HTML report, one-command `run`
-- [ ] **Week 4:** statistically sound keep rule (done); benchmark vs. dummy, default LightGBM and FLAML on OpenML datasets
+- [x] **Week 4:** statistically sound keep rule; benchmark vs. dummy, default LightGBM and FLAML on 6 OpenML datasets; agent v2 (follows its plan, tests a non-tree model early)
 - [ ] **Week 5:** Streamlit UI (live + replay), Hugging Face Space, demo video
