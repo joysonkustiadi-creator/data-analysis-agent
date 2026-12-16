@@ -350,13 +350,9 @@ streamlit run app/streamlit_app.py
 
 Links can point straight at a run: `?run=vehicle-run1`.
 
-**Hosting it on Hugging Face Spaces (free):** create a Space with the Docker SDK, then
-
-```
-python scripts/build_space.py                          # writes space_build/ (Space card, Dockerfile, app, demo_runs)
-hf auth login                                          # paste a write token when prompted
-hf upload <user>/<space> space_build . --repo-type space --delete "*"
-```
+**Hosting it for free:** the app is deployed on Streamlit Community Cloud straight from this
+repository (entry point `app/streamlit_app.py`, dependencies from `app/requirements.txt`). It
+reads `demo_runs/`, so re-exporting and pushing updates the live app.
 
 ## Project layout
 
@@ -386,8 +382,7 @@ dsagent/
 app/                 Streamlit replay app (reads demo_runs/ only)
 demo_runs/           exported replay bundles shown by the app
 docker/              sandbox image definition (pinned library versions)
-scripts/             demo data generator, Space builder
-space/               Hugging Face Space files (Dockerfile, card, pinned requirements)
+scripts/             demo data generator
 tests/               131 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
 ```
 
@@ -410,4 +405,4 @@ runs/<run_id>/
 - [x] **Week 2:** LLM layer (free tiers via the OpenAI-compatible API, fallback, record/replay cache), improve loop, SQLite log
 - [x] **Week 3:** data checks (EDA) and LLM plan, finalize stage, HTML report, one-command `run`
 - [x] **Week 4:** statistically sound keep rule; benchmark vs. dummy, default LightGBM and FLAML on 6 OpenML datasets; agent v2 (follows its plan, tests a non-tree model early)
-- [ ] **Week 5:** Streamlit UI (live + replay), Hugging Face Space, demo video
+- [ ] **Week 5:** Streamlit replay app (done), free hosting on Streamlit Community Cloud, live mode, demo video
