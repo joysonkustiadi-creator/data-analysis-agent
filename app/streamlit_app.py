@@ -132,11 +132,11 @@ def view_benchmark(index: list[dict]) -> None:
 
     fmt = {c: "{:.4f}" for c in ("Dummy", "Default LightGBM", "FLAML (120 s)", "Agent (mean)")}
     fmt.update({"Agent − LightGBM": signed, "Agent − FLAML": signed})
-    st.dataframe(df.style.format(fmt, na_rep="-"), hide_index=True, use_container_width=True)
+    st.dataframe(df.style.format(fmt, na_rep="-"), hide_index=True, width="stretch")
 
     left, right = st.columns(2)
-    left.altair_chart(gap_chart(df, "Agent − LightGBM", "Agent minus default LightGBM"), use_container_width=True)
-    right.altair_chart(gap_chart(df, "Agent − FLAML", "Agent minus FLAML"), use_container_width=True)
+    left.altair_chart(gap_chart(df, "Agent − LightGBM", "Agent minus default LightGBM"), width="stretch")
+    right.altair_chart(gap_chart(df, "Agent − FLAML", "Agent minus FLAML"), width="stretch")
     st.caption("Test sets have 212 to 1,351 rows, so differences below about 0.01 are within noise. "
                "Differences within ±0.002 count as ties.")
 
@@ -150,7 +150,7 @@ def view_benchmark(index: list[dict]) -> None:
                      "Agent version": b.get("agent_version")})
     st.dataframe(pd.DataFrame(runs).style.format(
         {"Start CV": "{:.4f}", "Final CV": "{:.4f}", "Holdout": "{:.4f}", "Hidden test": "{:.4f}"}, na_rep="-"),
-        hide_index=True, use_container_width=True)
+        hide_index=True, width="stretch")
     st.caption("Pick a run in the sidebar to replay it step by step.")
 
 
@@ -290,7 +290,7 @@ def view_run(r: dict, demo_dir: str) -> None:
         k = 0
     else:
         k = st.slider("Step through the run", 0, n, n, help="0 = after the baselines and the plan, before any experiment")
-    st.altair_chart(run_chart(r, k), use_container_width=True)
+    st.altair_chart(run_chart(r, k), width="stretch")
     _, outside = y_domain(r)
     if outside:
         st.caption(f"{outside} result{'s' if outside > 1 else ''} far outside the plotted range "
@@ -307,7 +307,7 @@ def view_run(r: dict, demo_dir: str) -> None:
         if not df.empty:
             st.dataframe(df.drop(columns=["step"]).rename(columns={"label": "#", "score": "CV", "delta": "difference vs best"})
                          .style.format({"CV": "{:.4f}", "difference vs best": "{:+.4f}", "p": "{:.3f}"}, na_rep="-"),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
     with tabs[1]:
         plan = r["plan"]
         st.caption(f"Written by {plan['model'] or 'the LLM'} after reading the data checks, before any experiment. "
@@ -331,7 +331,7 @@ def view_run(r: dict, demo_dir: str) -> None:
                     x=alt.X("score:Q", title=eda.get("signal_name") or "score"),
                     y=alt.Y("column:N", sort="-x", title=None),
                     tooltip=["column", "role", alt.Tooltip("score:Q", format=".4f")]).properties(
-                    height=22 * len(sig) + 20), use_container_width=True)
+                    height=22 * len(sig) + 20), width="stretch")
         else:
             st.caption("No data checks recorded.")
     with tabs[3]:
