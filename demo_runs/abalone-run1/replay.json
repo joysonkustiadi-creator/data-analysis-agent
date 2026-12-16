@@ -1,0 +1,379 @@
+{
+ "bundle_version": 1,
+ "id": "abalone-run1",
+ "title": "abalone-run1",
+ "run_id": "agent1-20261214-145525",
+ "task": {
+  "type": "regression",
+  "target": "Class_number_of_rings",
+  "metric": "rmse",
+  "higher_better": false,
+  "classes": null,
+  "cv": "5 folds x 2 repeats",
+  "dev_rows": 2505,
+  "holdout_rows": 627,
+  "features": {
+   "numeric": 7,
+   "categorical": 1,
+   "datetime": 0,
+   "text": 0,
+   "id": 1,
+   "constant": 0
+  }
+ },
+ "baselines": [
+  {
+   "label": "dummy",
+   "mean": 3.255233903104944,
+   "std": 0.2057049621314288,
+   "fold_scores": [
+    2.844513,
+    3.445722,
+    3.144347,
+    3.528763,
+    3.303891,
+    3.250536,
+    3.231167,
+    3.313103,
+    2.995616,
+    3.494681
+   ]
+  },
+  {
+   "label": "lightgbm",
+   "mean": 2.2423349784847746,
+   "std": 0.13704475386215625,
+   "fold_scores": [
+    2.09168,
+    2.262145,
+    2.042307,
+    2.455956,
+    2.416034,
+    2.322593,
+    2.179479,
+    2.146416,
+    2.132807,
+    2.373933
+   ]
+  }
+ ],
+ "start": {
+  "label": "baseline_lightgbm",
+  "mean": 2.2423349784847746,
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "final": {
+  "label": "baseline_lightgbm",
+  "mean": 2.2423349784847746,
+  "std": 0.13704475386215625,
+  "fold_scores": [
+   2.09168,
+   2.262145,
+   2.042307,
+   2.455956,
+   2.416034,
+   2.322593,
+   2.179479,
+   2.146416,
+   2.132807,
+   2.373933
+  ],
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "holdout": {
+  "score": 2.099500094535841,
+  "ci95": [
+   1.887279170511855,
+   2.2968619536991834
+  ],
+  "n_rows": 627,
+  "pipeline_label": "baseline_lightgbm",
+  "gap": -0.14283488394893373
+ },
+ "plan": {
+  "findings": [
+   "Length and Diameter are almost perfectly collinear (|r| ≈ 0.99); keeping both adds little information and may increase noise.",
+   "Whole_weight is highly collinear with Shucked_weight, Viscera_weight and Shell_weight (|r| ≈ 0.95‑0.97); one representative weight feature should suffice.",
+   "All numeric features show moderate‑to‑strong monotonic relationship with the target (Spearman ρ ≈ 0.5‑0.69), especially Shell_weight, Height and Whole_weight.",
+   "The target “Class_number_of_rings” is positively skewed (skew ≈ 1.1); a log‑transform often stabilises variance for regression models.",
+   "Sex is categorical with three levels and a modest signal (ρ ≈ 0.42); proper encoding (one‑hot) can help linear models while tree models already handle it.",
+   "Baseline LightGBM (rmse ≈ 2.24) outperforms a dummy but still leaves room for improvement, likely by reducing redundancy and addressing target skew."
+  ],
+  "ideas": [
+   "Replace LightGBM with a regularized linear model (Ridge or ElasticNet) on standardized numeric features plus one‑hot encoded Sex, training on log(target). *Reason*: Strong linear correlations and a skewed target suggest an additive model with log‑transform could capture most signal efficiently.",
+   "Train LightGBM on log(target) instead of the raw target and exponentiate predictions at inference. *Reason*: Log‑transform reduces skew and heteroscedasticity, often lowering RMSE for regression tasks.",
+   "Reduce feature redundancy for LightGBM by keeping only one feature from each collinear group (e.g., keep Diameter, Shucked_weight, and drop Length, Whole_weight, Viscera_weight, Shell_weight). *Reason*: Removes near‑duplicate information, decreasing over‑fitting risk and model complexity.",
+   "Add simple interaction features such as Length × Height and Weight ratios (e.g., Shell_weight / Whole_weight) to the LightGBM input. *Reason*: Interactions may capture non‑linear relationships that pure tree splits miss, improving predictive power.",
+   "Increase LightGBM model capacity: raise `num_leaves` (e.g., 63→127) and lower `learning_rate` (e.g., 0.1→0.05) with more boosting rounds and early stopping. *Reason*: Baseline may be under‑fitting; a deeper, slower‑learning model can capture finer patterns.",
+   "Apply one‑hot encoding to the categorical Sex feature for LightGBM (instead of letting it treat it as a raw category). *Reason*: Explicit binary columns can sometimes give the tree clearer split criteria, especially when combined with other numeric features.",
+   "Ensemble multiple LightGBM models trained with different random seeds (e.g., 5 seeds) and average their predictions. *Reason*: Model averaging reduces variance and often yields a modest RMSE gain.",
+   "Introduce a small amount of Gaussian noise to numeric features during training (feature jitter) for LightGBM. *Reason*: Acts as a regularizer, helping the model generalise when features are highly collinear."
+  ],
+  "adjusted": "",
+  "model": "groq:openai/gpt-oss-120b",
+  "followed_in_order": true
+ },
+ "eda": {
+  "findings": [
+   {
+    "severity": "info",
+    "kind": "drift",
+    "message": "test rows look like training rows (adversarial AUC 0.49)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'Length' and 'Diameter' are almost collinear (|r| = 0.99); one may be enough",
+    "columns": [
+     "Length",
+     "Diameter"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'Whole_weight' and 'Shucked_weight' are almost collinear (|r| = 0.97); one may be enough",
+    "columns": [
+     "Whole_weight",
+     "Shucked_weight"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'Whole_weight' and 'Viscera_weight' are almost collinear (|r| = 0.97); one may be enough",
+    "columns": [
+     "Whole_weight",
+     "Viscera_weight"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'Whole_weight' and 'Shell_weight' are almost collinear (|r| = 0.95); one may be enough",
+    "columns": [
+     "Whole_weight",
+     "Shell_weight"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "target_skew",
+    "message": "the target is skewed (skew 1.1) and positive; modelling log(target) may help",
+    "columns": []
+   }
+  ],
+  "signal": [
+   {
+    "column": "Shell_weight",
+    "role": "numeric",
+    "score": 0.6859
+   },
+   {
+    "column": "Height",
+    "role": "numeric",
+    "score": 0.6376
+   },
+   {
+    "column": "Whole_weight",
+    "role": "numeric",
+    "score": 0.6231
+   },
+   {
+    "column": "Diameter",
+    "role": "numeric",
+    "score": 0.6122
+   },
+   {
+    "column": "Viscera_weight",
+    "role": "numeric",
+    "score": 0.6037
+   },
+   {
+    "column": "Length",
+    "role": "numeric",
+    "score": 0.5935
+   },
+   {
+    "column": "Shucked_weight",
+    "role": "numeric",
+    "score": 0.5292
+   },
+   {
+    "column": "Sex",
+    "role": "categorical",
+    "score": 0.418
+   }
+  ],
+  "signal_name": "|Spearman rho|",
+  "drift_auc": 0.4942
+ },
+ "steps": [
+  {
+   "iteration": 1,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replacing LightGBM with a regularized linear model (ElasticNet) on standardized numeric features and one‑hot encoded Sex, while training on the log of the target, will better capture the largely linear relationships and reduce skew‑related errors, thus lowering RMSE.",
+   "hypothesis": "Replacing LightGBM with a regularized linear model (ElasticNet) on standardized numeric features and one‑hot encoded Sex, while training on the log of the target, will better capture the largely linear relationships and reduce skew‑related errors, thus lowering RMSE.",
+   "rationale": "The numeric predictors are highly collinear and the target is positively skewed; a linear model on log‑target can exploit additive linear patterns and stabilize variance, often outperforming tree ensembles on such data.",
+   "plan_idea": 1,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -1.04775, better on 0/10 folds, p = 1.000)",
+   "mean": 3.290084589199732,
+   "std": 0.22913240671406077,
+   "fold_scores": [
+    2.872346,
+    3.51357,
+    3.107964,
+    3.591549,
+    3.354786,
+    3.31414,
+    3.269059,
+    3.330786,
+    2.982556,
+    3.56409
+   ],
+   "mean_delta": -1.0477496,
+   "p_value": 0.9999994210581974,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 2.2423349784847746,
+   "code": "\"\"\"Experiment 1: Linear model (ElasticNet) on standardized numeric features + one‑hot Sex,\ntrained on log(target) and exponentiated back at prediction time.\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\nfrom sklearn.linear_model import ElasticNet\nfrom sklearn.compose import TransformedTargetRegressor\nimport numpy as np\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Returns an unfitted sklearn-compatible estimator.\n\n    - Numeric columns: StandardScaler\n    - Categorical columns (Sex): OneHotEncoder (ignore unknown categories)\n    - Target: log‑transform during training, exp‑transform during inference\n    - Model: ElasticNet (L2/L1 regularized linear regression)\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Preprocess numeric features: standardize (zero mean, unit variance)\n    numeric_transformer = StandardScaler()\n\n    # Preprocess categorical features: one‑hot encode, ignore unknown categories at test time\n    categorical_transformer = OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)\n\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n        ],\n        remainder=\"drop\",\n    )\n\n    # ElasticNet with deterministic behaviour (seed for coordinate descent)\n    enet = ElasticNet(\n        alpha=1.0,               # regularization strength; can be tuned later\n        l1_ratio=0.5,            # mix of L1/L2 penalties\n        random_state=task[\"seed\"],\n        max_iter=1000,\n        selection=\"cyclic\",\n    )\n\n    # Wrap model to apply log transform to the target\n    model = TransformedTargetRegressor(\n        regressor=enet,\n        func=np.log,\n        inverse_func=np.exp,\n    )\n\n    # Build full pipeline\n    pipeline = Pipeline(\n        steps=[\n            (\"preprocess\", preprocessor),\n            (\"model\", model),\n        ]\n    )\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,60 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Experiment 1: Linear model (ElasticNet) on standardized numeric features + one‑hot Sex,\n+trained on log(target) and exponentiated back at prediction time.\"\"\"\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n-\"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import StandardScaler, OneHotEncoder\n+from sklearn.linear_model import ElasticNet\n+from sklearn.compose import TransformedTargetRegressor\n+import numpy as np\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Returns an unfitted sklearn-compatible estimator.\n+\n+    - Numeric columns: StandardScaler\n+    - Categorical columns (Sex): OneHotEncoder (ignore unknown categories)\n+    - Target: log‑transform during training, exp‑transform during inference\n+    - Model: ElasticNet (L2/L1 regularized linear regression)\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+\n+    # Preprocess numeric features: standardize (zero mean, unit variance)\n+    numeric_transformer = StandardScaler()\n+\n+    # Preprocess categorical features: one‑hot encode, ignore unknown categories at test time\n+    categorical_transformer = OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False)\n+\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n+            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # ElasticNet with deterministic behaviour (seed for coordinate descent)\n+    enet = ElasticNet(\n+        alpha=1.0,               # regularization strength; can be tuned later\n+        l1_ratio=0.5,            # mix of L1/L2 penalties\n+        random_state=task[\"seed\"],\n+        max_iter=1000,\n+        selection=\"cyclic\",\n+    )\n+\n+    # Wrap model to apply log transform to the target\n+    model = TransformedTargetRegressor(\n+        regressor=enet,\n+        func=np.log,\n+        inverse_func=np.exp,\n+    )\n+\n+    # Build full pipeline\n+    pipeline = Pipeline(\n+        steps=[\n+            (\"preprocess\", preprocessor),\n+            (\"model\", model),\n+        ]\n+    )\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 2,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Train LightGBM on the logarithm of the target and exponentiate predictions at inference.",
+   "hypothesis": "Train LightGBM on the logarithm of the target and exponentiate predictions at inference.",
+   "rationale": "Log‑transforming a positively‑skewed target often stabilises variance and makes the relationship more linear, which can improve the RMSE of tree‑based models.",
+   "plan_idea": 2,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "not significant (Δ +0.00644, better on 5/10 folds, p = 0.360; needs p < 0.1); likely noise",
+   "mean": 2.235895676704919,
+   "std": 0.15736797478560238,
+   "fold_scores": [
+    2.05355,
+    2.283761,
+    1.983998,
+    2.462101,
+    2.444256,
+    2.329298,
+    2.167358,
+    2.170402,
+    2.097336,
+    2.366896
+   ],
+   "mean_delta": 0.00643939999999994,
+   "p_value": 0.3601994405229001,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 2.2423349784847746,
+   "code": "\"\"\"LightGBM model trained on log(target) with exponentiation at inference.\n\nThe preprocessing mirrors the baseline: numeric features are passed through,\ncategorical features are ordinal‑encoded (handling unknown/missing values).\nA small wrapper transforms the target with log during fitting and applies\nexp to the model's predictions.\n\"\"\"\n\nfrom typing import Any\nimport numpy as np\nfrom sklearn.base import BaseEstimator, RegressorMixin, clone\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\nfrom lightgbm import LGBMRegressor\n\n\nclass LogTargetRegressor(BaseEstimator, RegressorMixin):\n    \"\"\"Wraps a regressor to train on log(y) and exponentiate predictions.\"\"\"\n\n    def __init__(self, base_estimator: Any):\n        self.base_estimator = base_estimator\n\n    def fit(self, X, y, **fit_params):\n        # Fit the underlying estimator on log-transformed target\n        self.model_ = clone(self.base_estimator)\n        self.model_.fit(X, np.log(y), **fit_params)\n        return self\n\n    def predict(self, X):\n        # Predict in log-space then exponentiate back to original scale\n        log_pred = self.model_.predict(X)\n        return np.exp(log_pred)\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    # Preprocess: pass numeric through, ordinal‑encode categoricals\n    pre = ColumnTransformer(\n        transformers=[\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(\n                    handle_unknown=\"use_encoded_value\",\n                    unknown_value=-1,\n                    encoded_missing_value=-1,\n                ),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n\n    # LightGBM parameters (single‑threaded, reproducible)\n    lgb_params = dict(\n        random_state=task[\"seed\"],\n        verbose=-1,\n        n_jobs=1,\n    )\n    lgb = LGBMRegressor(**lgb_params)\n\n    # Wrap LightGBM to operate on log(target)\n    model = LogTargetRegressor(base_estimator=lgb)\n\n    # Full pipeline\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,22 +1,50 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"LightGBM model trained on log(target) with exponentiation at inference.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+The preprocessing mirrors the baseline: numeric features are passed through,\n+categorical features are ordinal‑encoded (handling unknown/missing values).\n+A small wrapper transforms the target with log during fitting and applies\n+exp to the model's predictions.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n+from typing import Any\n+import numpy as np\n+from sklearn.base import BaseEstimator, RegressorMixin, clone\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n from sklearn.preprocessing import OrdinalEncoder\n+from lightgbm import LGBMRegressor\n+\n+\n+class LogTargetRegressor(BaseEstimator, RegressorMixin):\n+    \"\"\"Wraps a regressor to train on log(y) and exponentiate predictions.\"\"\"\n+\n+    def __init__(self, base_estimator: Any):\n+        self.base_estimator = base_estimator\n+\n+    def fit(self, X, y, **fit_params):\n+        # Fit the underlying estimator on log-transformed target\n+        self.model_ = clone(self.base_estimator)\n+        self.model_.fit(X, np.log(y), **fit_params)\n+        return self\n+\n+    def predict(self, X):\n+        # Predict in log-space then exponentiate back to original scale\n+        log_pred = self.model_.predict(X)\n+        return np.exp(log_pred)\n \n \n def build_pipeline(task):\n     cols = task[\"columns\"]\n+    # Preprocess: pass numeric through, ordinal‑encode categoricals\n     pre = ColumnTransformer(\n-        [\n+        transformers=[\n             (\"num\", \"passthrough\", cols[\"numeric\"]),\n             (\n                 \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n+                OrdinalEncoder(\n+                    handle_unknown=\"use_encoded_value\",\n+                    unknown_value=-1,\n+                    encoded_missing_value=-1,\n+                ),\n                 cols[\"categorical\"],\n             ),\n@@ -24,5 +52,16 @@\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n+\n+    # LightGBM parameters (single‑threaded, reproducible)\n+    lgb_params = dict(\n+        random_state=task[\"seed\"],\n+        verbose=-1,\n+        n_jobs=1,\n+    )\n+    lgb = LGBMRegressor(**lgb_params)\n+\n+    # Wrap LightGBM to operate on log(target)\n+    model = LogTargetRegressor(base_estimator=lgb)\n+\n+    # Full pipeline\n     return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 3,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Drop the highly collinear numeric features (Length, Whole_weight, Viscera_weight, Shell_weight) and keep only Diameter, Height, and Shucked_weight for LightGBM.",
+   "hypothesis": "Drop the highly collinear numeric features (Length, Whole_weight, Viscera_weight, Shell_weight) and keep only Diameter, Height, and Shucked_weight for LightGBM.",
+   "rationale": "Length is almost perfectly correlated with Diameter, and Whole_weight, Viscera_weight, and Shell_weight are all near‑duplicates of Shucked_weight; removing them reduces redundancy, lowers over‑fitting risk, and simplifies the model without losing information.",
+   "plan_idea": 3,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.28747, better on 0/10 folds, p = 1.000)",
+   "mean": 2.5298017646061752,
+   "std": 0.18641268148749718,
+   "fold_scores": [
+    2.365937,
+    2.674079,
+    2.228065,
+    2.711684,
+    2.729246,
+    2.601495,
+    2.577455,
+    2.486666,
+    2.219439,
+    2.703953
+   ],
+   "mean_delta": -0.28746689999999997,
+   "p_value": 0.999631993794445,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 2.2423349784847746,
+   "code": "\"\"\"Experiment 3: LightGBM with reduced numeric feature set.\n\nKeeps only one representative from each collinear group:\n- Diameter (keeps Length group)\n- Height (unique)\n- Shucked_weight (keeps Whole_weight, Viscera_weight, Shell_weight group)\n\nCategorical feature 'Sex' is ordinal‑encoded as before.\n\"\"\"\nfrom lightgbm import LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    # --- feature selection -------------------------------------------------\n    # Keep only the non‑redundant numeric columns\n    keep_numeric = {\"Diameter\", \"Height\", \"Shucked_weight\"}\n    numeric_cols = [c for c in task[\"columns\"][\"numeric\"] if c in keep_numeric]\n\n    # Categorical columns (only 'Sex' in this dataset)\n    categorical_cols = task[\"columns\"][\"categorical\"]\n\n    # --- preprocessing -----------------------------------------------------\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", \"passthrough\", numeric_cols),\n            (\n                \"cat\",\n                OrdinalEncoder(\n                    handle_unknown=\"use_encoded_value\",\n                    unknown_value=-1,\n                    encoded_missing_value=-1,\n                ),\n                categorical_cols,\n            ),\n        ],\n        remainder=\"drop\",\n    )\n\n    # --- model -------------------------------------------------------------\n    model_params = dict(\n        random_state=task[\"seed\"],\n        verbose=-1,\n        n_jobs=1,\n    )\n    model = LGBMRegressor(**model_params)\n\n    # --- pipeline -----------------------------------------------------------\n    return Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,8 +1,12 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Experiment 3: LightGBM with reduced numeric feature set.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+Keeps only one representative from each collinear group:\n+- Diameter (keeps Length group)\n+- Height (unique)\n+- Shucked_weight (keeps Whole_weight, Viscera_weight, Shell_weight group)\n+\n+Categorical feature 'Sex' is ordinal‑encoded as before.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+from lightgbm import LGBMRegressor\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n@@ -11,18 +15,37 @@\n \n def build_pipeline(task):\n-    cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n+    # --- feature selection -------------------------------------------------\n+    # Keep only the non‑redundant numeric columns\n+    keep_numeric = {\"Diameter\", \"Height\", \"Shucked_weight\"}\n+    numeric_cols = [c for c in task[\"columns\"][\"numeric\"] if c in keep_numeric]\n+\n+    # Categorical columns (only 'Sex' in this dataset)\n+    categorical_cols = task[\"columns\"][\"categorical\"]\n+\n+    # --- preprocessing -----------------------------------------------------\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", \"passthrough\", numeric_cols),\n             (\n                 \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n+                OrdinalEncoder(\n+                    handle_unknown=\"use_encoded_value\",\n+                    unknown_value=-1,\n+                    encoded_missing_value=-1,\n+                ),\n+                categorical_cols,\n             ),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # --- model -------------------------------------------------------------\n+    model_params = dict(\n+        random_state=task[\"seed\"],\n+        verbose=-1,\n+        n_jobs=1,\n+    )\n+    model = LGBMRegressor(**model_params)\n+\n+    # --- pipeline -----------------------------------------------------------\n+    return Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 4,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Add interaction features (Length × Height and Shell_weight / Whole_weight) to the LightGBM pipeline.",
+   "hypothesis": "Add interaction features (Length × Height and Shell_weight / Whole_weight) to the LightGBM pipeline.",
+   "rationale": "Tree models can benefit from explicit interaction columns that combine strongly predictive variables, helping the model capture multiplicative effects that may be missed when only raw features are provided.",
+   "plan_idea": 4,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.01098, better on 3/10 folds, p = 0.655)",
+   "mean": 2.2533128870945416,
+   "std": 0.1509236747010876,
+   "fold_scores": [
+    2.159205,
+    2.304145,
+    1.9565,
+    2.494125,
+    2.425135,
+    2.295565,
+    2.218851,
+    2.1885,
+    2.116257,
+    2.374847
+   ],
+   "mean_delta": -0.010977999999999955,
+   "p_value": 0.6546503825851018,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 2.2423349784847746,
+   "code": "\"\"\"LightGBM with simple interaction features.\n\nAdds:\n- Length_Height = Length * Height\n- ShellWeight_to_WholeWeight = Shell_weight / Whole_weight\n\nAll preprocessing (feature creation, encoding) is performed inside the\nreturned estimator, so the harness can fit it on each fold without any\nexternal computation.\n\"\"\"\n\nfrom typing import List\n\nimport numpy as np\nimport pandas as pd\nfrom sklearn.base import BaseEstimator, TransformerMixin\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\nfrom lightgbm import LGBMRegressor\n\n\nclass InteractionFeatures(BaseEstimator, TransformerMixin):\n    \"\"\"Create simple interaction / ratio features.\"\"\"\n\n    def __init__(self, eps: float = 1e-6):\n        self.eps = eps\n\n    def fit(self, X, y=None):\n        # No fitting necessary\n        return self\n\n    def transform(self, X):\n        \"\"\"Expect a pandas DataFrame and return a DataFrame with new columns.\"\"\"\n        if not isinstance(X, pd.DataFrame):\n            X = pd.DataFrame(X)\n\n        X = X.copy()\n        # Interaction: Length * Height\n        if {\"Length\", \"Height\"}.issubset(X.columns):\n            X[\"Length_Height\"] = X[\"Length\"] * X[\"Height\"]\n        else:\n            X[\"Length_Height\"] = np.nan\n\n        # Ratio: Shell_weight / Whole_weight\n        if {\"Shell_weight\", \"Whole_weight\"}.issubset(X.columns):\n            X[\"ShellWeight_to_WholeWeight\"] = (\n                X[\"Shell_weight\"] / (X[\"Whole_weight\"] + self.eps)\n            )\n        else:\n            X[\"ShellWeight_to_WholeWeight\"] = np.nan\n\n        return X\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain at least:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state\n        - \"task_type\": \"regression\" or \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted pipeline ready for .fit(X, y).\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Original numeric columns\n    numeric_cols: List[str] = list(cols.get(\"numeric\", []))\n\n    # Names of the interaction features we will create\n    interaction_names = [\"Length_Height\", \"ShellWeight_to_WholeWeight\"]\n    # Extend numeric list with the new features so they are passed through\n    numeric_cols_extended = numeric_cols + interaction_names\n\n    # Preprocess: pass through numeric (including interactions) and ordinal‑encode categoricals\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", \"passthrough\", numeric_cols_extended),\n            (\n                \"cat\",\n                OrdinalEncoder(\n                    handle_unknown=\"use_encoded_value\",\n                    unknown_value=-1,\n                    encoded_missing_value=-1,\n                ),\n                cols.get(\"categorical\", []),\n            ),\n        ],\n        remainder=\"drop\",\n    )\n\n    # LightGBM parameters – keep everything single‑threaded and reproducible\n    lgb_params = dict(\n        random_state=task[\"seed\"],\n        verbose=-1,\n        n_jobs=1,\n    )\n    model = LGBMRegressor(**lgb_params)\n\n    # Full pipeline: feature engineering → preprocessing → model\n    pipeline = Pipeline(\n        [\n            (\"interactions\", InteractionFeatures()),\n            (\"pre\", preprocessor),\n            (\"model\", model),\n        ]\n    )\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,116 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"LightGBM with simple interaction features.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+Adds:\n+- Length_Height = Length * Height\n+- ShellWeight_to_WholeWeight = Shell_weight / Whole_weight\n+\n+All preprocessing (feature creation, encoding) is performed inside the\n+returned estimator, so the harness can fit it on each fold without any\n+external computation.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n+from typing import List\n+\n+import numpy as np\n+import pandas as pd\n+from sklearn.base import BaseEstimator, TransformerMixin\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n from sklearn.preprocessing import OrdinalEncoder\n+from lightgbm import LGBMRegressor\n+\n+\n+class InteractionFeatures(BaseEstimator, TransformerMixin):\n+    \"\"\"Create simple interaction / ratio features.\"\"\"\n+\n+    def __init__(self, eps: float = 1e-6):\n+        self.eps = eps\n+\n+    def fit(self, X, y=None):\n+        # No fitting necessary\n+        return self\n+\n+    def transform(self, X):\n+        \"\"\"Expect a pandas DataFrame and return a DataFrame with new columns.\"\"\"\n+        if not isinstance(X, pd.DataFrame):\n+            X = pd.DataFrame(X)\n+\n+        X = X.copy()\n+        # Interaction: Length * Height\n+        if {\"Length\", \"Height\"}.issubset(X.columns):\n+            X[\"Length_Height\"] = X[\"Length\"] * X[\"Height\"]\n+        else:\n+            X[\"Length_Height\"] = np.nan\n+\n+        # Ratio: Shell_weight / Whole_weight\n+        if {\"Shell_weight\", \"Whole_weight\"}.issubset(X.columns):\n+            X[\"ShellWeight_to_WholeWeight\"] = (\n+                X[\"Shell_weight\"] / (X[\"Whole_weight\"] + self.eps)\n+            )\n+        else:\n+            X[\"ShellWeight_to_WholeWeight\"] = np.nan\n+\n+        return X\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain at least:\n+        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n+        - \"seed\": int, random state\n+        - \"task_type\": \"regression\" or \"classification\"\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        Unfitted pipeline ready for .fit(X, y).\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n+\n+    # Original numeric columns\n+    numeric_cols: List[str] = list(cols.get(\"numeric\", []))\n+\n+    # Names of the interaction features we will create\n+    interaction_names = [\"Length_Height\", \"ShellWeight_to_WholeWeight\"]\n+    # Extend numeric list with the new features so they are passed through\n+    numeric_cols_extended = numeric_cols + interaction_names\n+\n+    # Preprocess: pass through numeric (including interactions) and ordinal‑encode categoricals\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", \"passthrough\", numeric_cols_extended),\n             (\n                 \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n+                OrdinalEncoder(\n+                    handle_unknown=\"use_encoded_value\",\n+                    unknown_value=-1,\n+                    encoded_missing_value=-1,\n+                ),\n+                cols.get(\"categorical\", []),\n             ),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # LightGBM parameters – keep everything single‑threaded and reproducible\n+    lgb_params = dict(\n+        random_state=task[\"seed\"],\n+        verbose=-1,\n+        n_jobs=1,\n+    )\n+    model = LGBMRegressor(**lgb_params)\n+\n+    # Full pipeline: feature engineering → preprocessing → model\n+    pipeline = Pipeline(\n+        [\n+            (\"interactions\", InteractionFeatures()),\n+            (\"pre\", preprocessor),\n+            (\"model\", model),\n+        ]\n+    )\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  }
+ ],
+ "llm": {
+  "calls": 5,
+  "cached": 0,
+  "input_tokens": 11588,
+  "output_tokens": 5138,
+  "models": [
+   "groq:openai/gpt-oss-120b"
+  ],
+  "by_purpose": {
+   "plan": 1,
+   "propose": 4
+  },
+  "errors": 0
+ },
+ "benchmark": {
+  "dataset": "abalone",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "test": 2.204605,
+  "minutes": 1.6,
+  "stop_reason": "patience",
+  "baselines_test": {
+   "dummy": 3.243767,
+   "lightgbm": 2.204605,
+   "flaml": 2.14209
+  }
+ },
+ "created": "2026-12-14T07:55:25Z"
+}

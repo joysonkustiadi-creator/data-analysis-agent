@@ -1,0 +1,370 @@
+{
+ "bundle_version": 1,
+ "id": "cmc-run1",
+ "title": "cmc-run1",
+ "run_id": "agent1-20261214-150051",
+ "task": {
+  "type": "multiclass",
+  "target": "Contraceptive_method_used",
+  "metric": "roc_auc_ovr",
+  "higher_better": true,
+  "classes": 3,
+  "cv": "5 folds x 2 repeats",
+  "dev_rows": 883,
+  "holdout_rows": 221,
+  "features": {
+   "numeric": 9,
+   "categorical": 0,
+   "datetime": 0,
+   "text": 0,
+   "id": 1,
+   "constant": 0
+  }
+ },
+ "baselines": [
+  {
+   "label": "lightgbm",
+   "mean": 0.7110438756005365,
+   "std": 0.021775337620461042,
+   "fold_scores": [
+    0.660017,
+    0.7034,
+    0.728301,
+    0.735913,
+    0.710877,
+    0.739353,
+    0.701373,
+    0.698713,
+    0.721817,
+    0.710675
+   ]
+  }
+ ],
+ "start": {
+  "label": "baseline_lightgbm",
+  "mean": 0.7110438756005365,
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "final": {
+  "label": "baseline_lightgbm",
+  "mean": 0.7110438756005365,
+  "std": 0.021775337620461042,
+  "fold_scores": [
+   0.660017,
+   0.7034,
+   0.728301,
+   0.735913,
+   0.710877,
+   0.739353,
+   0.701373,
+   0.698713,
+   0.721817,
+   0.710675
+  ],
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "holdout": {
+  "score": 0.6754028689379316,
+  "ci95": [
+   0.622129060496195,
+   0.7359386238783593
+  ],
+  "n_rows": 221,
+  "pipeline_label": "baseline_lightgbm",
+  "gap": 0.035641006662604946
+ },
+ "plan": {
+  "findings": [
+   "The dataset is very small (883 rows) and contains 5 % duplicate rows, with many duplicates having conflicting targets, indicating label noise.",
+   "Individual features have weak predictive power (max NMI ≈ 0.07), especially binary features (Wifes_religion, Media_exposure, Wifes_now_working%3F) which may only be useful through interactions.",
+   "All features are numeric but several are categorical‑like (education levels, occupation, standard‑of‑living, binary indicators); proper encoding or scaling could affect linear models.",
+   "Class distribution is moderately imbalanced (42.7 % / 22.7 % / 34.7 %); OVR‑AUC can benefit from handling imbalance.",
+   "With only 883 rows, complex or deep tree ensembles risk over‑fitting; strong regularisation or simpler models are advisable."
+  ],
+  "ideas": [
+   "Train a multinomial logistic regression with L2 regularisation on standardized numeric features and one‑hot encoded categorical‑like columns. *Reason:* Linear models suit small, noisy data and can capture the additive signal present in the weak individual features.",
+   "Use a linear‑kernel SVM with probability calibration (Platt scaling) and L2 regularisation. *Reason:* Provides a margin‑based linear classifier that is robust to label noise and works well on limited data.",
+   "Fit a shallow feed‑forward neural network (e.g., two hidden layers, dropout, ReLU) on scaled inputs. *Reason:* Allows limited non‑linear interactions without the depth of tree ensembles, suitable for the modest dataset size.",
+   "LightGBM with class‑weight balancing (e.g., `class_weight='balanced'` or per‑class `scale_pos_weight`). *Reason:* Addresses the moderate class imbalance, potentially improving the OVR‑AUC.",
+   "LightGBM with stronger regularisation: increase `lambda_l1` and `lambda_l2`, and reduce `num_leaves`. *Reason:* Mitigates over‑fitting given the small sample size and noisy duplicate rows.",
+   "LightGBM with early stopping on a held‑out validation slice within each CV fold. *Reason:* Prevents the model from over‑training on limited data.",
+   "LightGBM with reduced `feature_fraction` (e.g., 0.7) to enforce feature bagging. *Reason:* Forces the model to rely on diverse feature subsets, helping it cope with duplicate rows and noisy signals.",
+   "LightGBM with label smoothing (e.g., `label_smoothing=0.1`). *Reason:* Softens the target distribution, reducing the impact of conflicting duplicate labels."
+  ],
+  "adjusted": "",
+  "model": "groq:openai/gpt-oss-120b",
+  "followed_in_order": true
+ },
+ "eda": {
+  "findings": [
+   {
+    "severity": "warning",
+    "kind": "duplicates",
+    "message": "44 duplicate feature rows (5.0%); 25 duplicate groups have conflicting targets (label noise ceiling)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "drift",
+    "message": "test rows look like training rows (adversarial AUC 0.47)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "small_data",
+    "message": "only 883 dev rows: prefer simpler or strongly regularized models; fold scores will be noisy",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "weak_features",
+    "message": "features with almost no signal on their own (may still help in interactions): Wifes_religion, Media_exposure, Wifes_now_working%3F",
+    "columns": [
+     "Wifes_religion",
+     "Media_exposure",
+     "Wifes_now_working%3F"
+    ]
+   }
+  ],
+  "signal": [
+   {
+    "column": "Number_of_children_ever_born",
+    "role": "numeric",
+    "score": 0.0715
+   },
+   {
+    "column": "Wifes_education",
+    "role": "numeric",
+    "score": 0.0559
+   },
+   {
+    "column": "Wifes_age",
+    "role": "numeric",
+    "score": 0.0464
+   },
+   {
+    "column": "Husbands_occupation",
+    "role": "numeric",
+    "score": 0.0286
+   },
+   {
+    "column": "Standard-of-living_index",
+    "role": "numeric",
+    "score": 0.0278
+   },
+   {
+    "column": "Husbands_education",
+    "role": "numeric",
+    "score": 0.0255
+   },
+   {
+    "column": "Wifes_religion",
+    "role": "numeric",
+    "score": 0.0128
+   },
+   {
+    "column": "Media_exposure",
+    "role": "numeric",
+    "score": 0.0119
+   },
+   {
+    "column": "Wifes_now_working%3F",
+    "role": "numeric",
+    "score": 0.0101
+   }
+  ],
+  "signal_name": "normalized mutual information",
+  "drift_auc": 0.4673
+ },
+ "steps": [
+  {
+   "iteration": 1,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the LightGBM model with a multinomial Logistic Regression using standardized numeric features and one‑hot encoded categorical features.",
+   "hypothesis": "Replace the LightGBM model with a multinomial Logistic Regression using standardized numeric features and one‑hot encoded categorical features.",
+   "rationale": "A linear model with L2 regularisation can capture the weak additive signals present in the numeric and categorical columns while being less prone to over‑fitting on the very small, noisy dataset.",
+   "plan_idea": 1,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00834, better on 2/10 folds, p = 0.704)",
+   "mean": 0.7027045986791023,
+   "std": 0.029259515232746704,
+   "fold_scores": [
+    0.643034,
+    0.733405,
+    0.713536,
+    0.71168,
+    0.705481,
+    0.702274,
+    0.679872,
+    0.67708,
+    0.706397,
+    0.754287
+   ],
+   "mean_delta": -0.008339300000000004,
+   "p_value": 0.7043105953204616,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.7110438756005365,
+   "code": "\"\"\"Logistic Regression baseline.\n\nAll numeric columns are standardized, categorical columns are one‑hot encoded.\nThe resulting dense feature matrix is fed to a multinomial LogisticRegression\nwith L2 regularisation. This model is simple, regularised and suitable for the\nsmall, noisy dataset.\n\nThe pipeline conforms to the required `build_pipeline(task)` signature and\nreturns an unfitted sklearn‑compatible estimator.\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted sklearn Pipeline for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain at least:\n        - \"columns\": dict with keys \"numeric\" and \"categorical\" (list of column names)\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\" for this problem\n\n    Returns\n    -------\n    sklearn.base.BaseEstimator\n        An unfitted Pipeline that implements fit, predict, and predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Preprocess numeric columns: impute missing (if any) with mean and scale\n    numeric_transformer = StandardScaler()\n\n    # Preprocess categorical columns: one‑hot encode, ignore unknown categories,\n    # treat missing as a separate category.\n    categorical_transformer = OneHotEncoder(\n        handle_unknown=\"ignore\",\n        sparse_output=False,\n        dtype=float,\n    )\n\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Multinomial logistic regression with L2 regularisation.\n    # Use saga solver for compatibility with dense data and to allow n_jobs=1.\n    model = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,\n        solver=\"lbfgs\",\n        multi_class=\"multinomial\",\n        max_iter=1000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    pipeline = Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,69 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Logistic Regression baseline.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All numeric columns are standardized, categorical columns are one‑hot encoded.\n+The resulting dense feature matrix is fed to a multinomial LogisticRegression\n+with L2 regularisation. This model is simple, regularised and suitable for the\n+small, noisy dataset.\n+\n+The pipeline conforms to the required `build_pipeline(task)` signature and\n+returns an unfitted sklearn‑compatible estimator.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n from sklearn.compose import ColumnTransformer\n+from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import OneHotEncoder, StandardScaler\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted sklearn Pipeline for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain at least:\n+        - \"columns\": dict with keys \"numeric\" and \"categorical\" (list of column names)\n+        - \"seed\": int, random state for reproducibility\n+        - \"task_type\": str, expected to be \"classification\" for this problem\n+\n+    Returns\n+    -------\n+    sklearn.base.BaseEstimator\n+        An unfitted Pipeline that implements fit, predict, and predict_proba.\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+\n+    # Preprocess numeric columns: impute missing (if any) with mean and scale\n+    numeric_transformer = StandardScaler()\n+\n+    # Preprocess categorical columns: one‑hot encode, ignore unknown categories,\n+    # treat missing as a separate category.\n+    categorical_transformer = OneHotEncoder(\n+        handle_unknown=\"ignore\",\n+        sparse_output=False,\n+        dtype=float,\n+    )\n+\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n+            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Multinomial logistic regression with L2 regularisation.\n+    # Use saga solver for compatibility with dense data and to allow n_jobs=1.\n+    model = LogisticRegression(\n+        penalty=\"l2\",\n+        C=1.0,\n+        solver=\"lbfgs\",\n+        multi_class=\"multinomial\",\n+        max_iter=1000,\n+        random_state=task[\"seed\"],\n+        n_jobs=1,\n+    )\n+\n+    pipeline = Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 2,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the LightGBM model with a linear‑kernel SVM wrapped in Platt‑scaled probability calibration.",
+   "hypothesis": "Replace the LightGBM model with a linear‑kernel SVM wrapped in Platt‑scaled probability calibration.",
+   "rationale": "A linear SVM provides a margin‑based classifier that is often more robust to label noise on small, noisy tabular data, and CalibratedClassifierCV supplies the required predict_proba output for the OVR‑AUC metric.",
+   "plan_idea": 2,
+   "status": "error",
+   "decision": "failed",
+   "reason": "TypeError: CalibratedClassifierCV.__init__() got an unexpected keyword argument 'base_estimator'",
+   "mean": null,
+   "std": null,
+   "fold_scores": [],
+   "mean_delta": null,
+   "p_value": null,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.7110438756005365,
+   "code": "\"\"\"Pipeline using a linear‑kernel SVM with Platt scaling (CalibratedClassifierCV).\n\nAll preprocessing (standardisation of numeric features and one‑hot encoding of\ncategorical features) is performed inside the pipeline so that no statistics are\ncomputed outside of fit().\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\nfrom sklearn.svm import SVC\nfrom sklearn.calibration import CalibratedClassifierCV\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain at least:\n        - \"columns\": dict with keys \"numeric\" and \"categorical\" listing column names.\n        - \"seed\": int used for any random_state parameters.\n        - \"task_type\": str, either \"classification\" or \"regression\" (here classification).\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        An unfitted pipeline that implements fit, predict, and predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Preprocess numeric columns: centre and scale.\n    numeric_transformer = StandardScaler()\n\n    # Preprocess categorical columns: one‑hot encode, output dense array.\n    categorical_transformer = OneHotEncoder(\n        handle_unknown=\"ignore\", sparse_output=False\n    )\n\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Linear SVM (no internal probability estimates).\n    svm = SVC(kernel=\"linear\", C=1.0, probability=False, random_state=task[\"seed\"])\n\n    # Calibrate with Platt scaling (sigmoid) to obtain predict_proba.\n    calibrated_svm = CalibratedClassifierCV(\n        base_estimator=svm,\n        method=\"sigmoid\",\n        cv=5,                     # internal CV for calibration\n        n_jobs=1,\n    )\n\n    # Assemble the full pipeline.\n    pipeline = Pipeline(\n        steps=[\n            (\"preprocess\", preprocessor),\n            (\"model\", calibrated_svm),\n        ]\n    )\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,68 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Pipeline using a linear‑kernel SVM with Platt scaling (CalibratedClassifierCV).\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All preprocessing (standardisation of numeric features and one‑hot encoding of\n+categorical features) is performed inside the pipeline so that no statistics are\n+computed outside of fit().\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import StandardScaler, OneHotEncoder\n+from sklearn.svm import SVC\n+from sklearn.calibration import CalibratedClassifierCV\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain at least:\n+        - \"columns\": dict with keys \"numeric\" and \"categorical\" listing column names.\n+        - \"seed\": int used for any random_state parameters.\n+        - \"task_type\": str, either \"classification\" or \"regression\" (here classification).\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        An unfitted pipeline that implements fit, predict, and predict_proba.\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+\n+    # Preprocess numeric columns: centre and scale.\n+    numeric_transformer = StandardScaler()\n+\n+    # Preprocess categorical columns: one‑hot encode, output dense array.\n+    categorical_transformer = OneHotEncoder(\n+        handle_unknown=\"ignore\", sparse_output=False\n+    )\n+\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n+            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Linear SVM (no internal probability estimates).\n+    svm = SVC(kernel=\"linear\", C=1.0, probability=False, random_state=task[\"seed\"])\n+\n+    # Calibrate with Platt scaling (sigmoid) to obtain predict_proba.\n+    calibrated_svm = CalibratedClassifierCV(\n+        base_estimator=svm,\n+        method=\"sigmoid\",\n+        cv=5,                     # internal CV for calibration\n+        n_jobs=1,\n+    )\n+\n+    # Assemble the full pipeline.\n+    pipeline = Pipeline(\n+        steps=[\n+            (\"preprocess\", preprocessor),\n+            (\"model\", calibrated_svm),\n+        ]\n+    )\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 2,
+   "attempt": 1,
+   "kind": "repair",
+   "idea": "Replace the LightGBM model with a linear‑kernel SVM wrapped in Platt‑scaled probability calibration.",
+   "hypothesis": "Fix the CalibratedClassifierCV initialization by using the correct `estimator` argument instead of the removed `base_estimator` parameter.",
+   "rationale": "The previous code used a deprecated argument, causing a TypeError; correcting it restores the intended linear‑SVM with Platt scaling while keeping the same preprocessing.",
+   "plan_idea": 2,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.02906, better on 1/10 folds, p = 0.961)",
+   "mean": 0.6819801188579567,
+   "std": 0.026541856931183605,
+   "fold_scores": [
+    0.633011,
+    0.701652,
+    0.701487,
+    0.688053,
+    0.690306,
+    0.677498,
+    0.657022,
+    0.65949,
+    0.678214,
+    0.733069
+   ],
+   "mean_delta": -0.029063700000000005,
+   "p_value": 0.9614719397421885,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.7110438756005365,
+   "code": "\"\"\"Pipeline using a linear‑kernel SVM with Platt scaling (CalibratedClassifierCV).\n\nAll preprocessing (standardisation of numeric features and one‑hot encoding of\ncategorical features) is performed inside the pipeline so that no statistics are\ncomputed outside of fit().\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\nfrom sklearn.svm import SVC\nfrom sklearn.calibration import CalibratedClassifierCV\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain at least:\n        - \"columns\": dict with keys \"numeric\" and \"categorical\" listing column names.\n        - \"seed\": int used for any random_state parameters.\n        - \"task_type\": str, either \"classification\" or \"regression\" (here classification).\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        An unfitted pipeline that implements fit, predict, and predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Numeric preprocessing: standard scaling.\n    numeric_transformer = StandardScaler()\n\n    # Categorical preprocessing: one‑hot encoding to dense array.\n    categorical_transformer = OneHotEncoder(\n        handle_unknown=\"ignore\", sparse_output=False\n    )\n\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Linear SVM (no internal probability estimates).\n    svm = SVC(kernel=\"linear\", C=1.0, probability=False, random_state=task[\"seed\"])\n\n    # Calibrate with Platt scaling (sigmoid) to obtain predict_proba.\n    calibrated_svm = CalibratedClassifierCV(\n        estimator=svm,\n        method=\"sigmoid\",\n        cv=5,          # internal cross‑validation for calibration\n        n_jobs=1,\n    )\n\n    # Assemble the full pipeline.\n    pipeline = Pipeline(\n        steps=[\n            (\"preprocess\", preprocessor),\n            (\"model\", calibrated_svm),\n        ]\n    )\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,68 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Pipeline using a linear‑kernel SVM with Platt scaling (CalibratedClassifierCV).\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All preprocessing (standardisation of numeric features and one‑hot encoding of\n+categorical features) is performed inside the pipeline so that no statistics are\n+computed outside of fit().\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import StandardScaler, OneHotEncoder\n+from sklearn.svm import SVC\n+from sklearn.calibration import CalibratedClassifierCV\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain at least:\n+        - \"columns\": dict with keys \"numeric\" and \"categorical\" listing column names.\n+        - \"seed\": int used for any random_state parameters.\n+        - \"task_type\": str, either \"classification\" or \"regression\" (here classification).\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        An unfitted pipeline that implements fit, predict, and predict_proba.\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+\n+    # Numeric preprocessing: standard scaling.\n+    numeric_transformer = StandardScaler()\n+\n+    # Categorical preprocessing: one‑hot encoding to dense array.\n+    categorical_transformer = OneHotEncoder(\n+        handle_unknown=\"ignore\", sparse_output=False\n+    )\n+\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n+            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Linear SVM (no internal probability estimates).\n+    svm = SVC(kernel=\"linear\", C=1.0, probability=False, random_state=task[\"seed\"])\n+\n+    # Calibrate with Platt scaling (sigmoid) to obtain predict_proba.\n+    calibrated_svm = CalibratedClassifierCV(\n+        estimator=svm,\n+        method=\"sigmoid\",\n+        cv=5,          # internal cross‑validation for calibration\n+        n_jobs=1,\n+    )\n+\n+    # Assemble the full pipeline.\n+    pipeline = Pipeline(\n+        steps=[\n+            (\"preprocess\", preprocessor),\n+            (\"model\", calibrated_svm),\n+        ]\n+    )\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 3,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the LightGBM model with a shallow feed‑forward neural network (MLP) trained on imputed and standardized numeric features.",
+   "hypothesis": "Replace the LightGBM model with a shallow feed‑forward neural network (MLP) trained on imputed and standardized numeric features.",
+   "rationale": "A neural network can model limited non‑linear interactions between the weak individual signals, and with proper scaling and imputation it may improve the OVR‑AUC over the tree baseline on this small, noisy dataset.",
+   "plan_idea": 3,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.03601, better on 1/10 folds, p = 0.967)",
+   "mean": 0.6750340005750353,
+   "std": 0.0269426903657421,
+   "fold_scores": [
+    0.646965,
+    0.702065,
+    0.695202,
+    0.682498,
+    0.651236,
+    0.673961,
+    0.639841,
+    0.658774,
+    0.668504,
+    0.731293
+   ],
+   "mean_delta": -0.03601,
+   "p_value": 0.9668941616091493,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.7110438756005365,
+   "code": "\"\"\"Pipeline 3: shallow feed‑forward neural network (MLP) on imputed & scaled numeric features.\n\nAll features in this task are numeric (including binary/categorical‑like columns). The\npipeline imputes missing values with the median, standard‑scales the data, and fits an\nMLPClassifier with two hidden layers, ReLU activation, and early stopping.\n\nThe estimator is unfitted; the harness will fit it separately on each CV fold.\n\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.neural_network import MLPClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\n\ndef build_pipeline(task):\n    # All feature columns are numeric; retrieve their names.\n    numeric_cols = task[\"columns\"][\"numeric\"]\n\n    # Preprocess numeric columns: median imputation + standard scaling.\n    numeric_transformer = Pipeline(\n        steps=[\n            (\"imputer\", SimpleImputer(strategy=\"median\")),\n            (\"scaler\", StandardScaler()),\n        ]\n    )\n\n    preprocessor = ColumnTransformer(\n        transformers=[(\"num\", numeric_transformer, numeric_cols)],\n        remainder=\"drop\",\n    )\n\n    # MLP hyper‑parameters chosen for a shallow network suitable for ~900 rows.\n    mlp = MLPClassifier(\n        hidden_layer_sizes=(64, 32),\n        activation=\"relu\",\n        solver=\"adam\",\n        alpha=1e-4,\n        batch_size=\"auto\",\n        learning_rate=\"constant\",\n        learning_rate_init=0.001,\n        max_iter=200,\n        early_stopping=True,\n        n_iter_no_change=10,\n        validation_fraction=0.1,\n        random_state=task[\"seed\"],\n    )\n\n    # Assemble the full pipeline.\n    return Pipeline([(\"pre\", preprocessor), (\"model\", mlp)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,50 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Pipeline 3: shallow feed‑forward neural network (MLP) on imputed & scaled numeric features.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All features in this task are numeric (including binary/categorical‑like columns). The\n+pipeline imputes missing values with the median, standard‑scales the data, and fits an\n+MLPClassifier with two hidden layers, ReLU activation, and early stopping.\n+\n+The estimator is unfitted; the harness will fit it separately on each CV fold.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n from sklearn.compose import ColumnTransformer\n+from sklearn.impute import SimpleImputer\n+from sklearn.neural_network import MLPClassifier\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import StandardScaler\n \n \n def build_pipeline(task):\n-    cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n-        ],\n+    # All feature columns are numeric; retrieve their names.\n+    numeric_cols = task[\"columns\"][\"numeric\"]\n+\n+    # Preprocess numeric columns: median imputation + standard scaling.\n+    numeric_transformer = Pipeline(\n+        steps=[\n+            (\"imputer\", SimpleImputer(strategy=\"median\")),\n+            (\"scaler\", StandardScaler()),\n+        ]\n+    )\n+\n+    preprocessor = ColumnTransformer(\n+        transformers=[(\"num\", numeric_transformer, numeric_cols)],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # MLP hyper‑parameters chosen for a shallow network suitable for ~900 rows.\n+    mlp = MLPClassifier(\n+        hidden_layer_sizes=(64, 32),\n+        activation=\"relu\",\n+        solver=\"adam\",\n+        alpha=1e-4,\n+        batch_size=\"auto\",\n+        learning_rate=\"constant\",\n+        learning_rate_init=0.001,\n+        max_iter=200,\n+        early_stopping=True,\n+        n_iter_no_change=10,\n+        validation_fraction=0.1,\n+        random_state=task[\"seed\"],\n+    )\n+\n+    # Assemble the full pipeline.\n+    return Pipeline([(\"pre\", preprocessor), (\"model\", mlp)])\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 4,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Adding `class_weight='balanced'` to the LightGBM classifier will improve the multiclass ROC‑AUC by giving more emphasis to the minority classes.",
+   "hypothesis": "Adding `class_weight='balanced'` to the LightGBM classifier will improve the multiclass ROC‑AUC by giving more emphasis to the minority classes.",
+   "rationale": "The dataset has a noticeable class imbalance (≈43 % / 23 % / 35 %); weighting classes inversely to their frequency often helps tree ensembles on OVR‑AUC metrics.",
+   "plan_idea": 4,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00205, better on 2/10 folds, p = 0.771)",
+   "mean": 0.7089928969424172,
+   "std": 0.022309932008804823,
+   "fold_scores": [
+    0.659402,
+    0.703177,
+    0.725986,
+    0.739506,
+    0.714265,
+    0.731649,
+    0.69143,
+    0.692983,
+    0.721547,
+    0.709982
+   ],
+   "mean_delta": -0.0020511999999999865,
+   "p_value": 0.7711505400659642,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.7110438756005365,
+   "code": "\"\"\"Baseline LightGBM with class‑weight balancing.\n\nAll numeric columns are passed through unchanged.\nCategorical columns are ordinal‑encoded with a sentinel value for unknown\nor missing categories, allowing the model to handle unseen categories during\nvalidation folds. The LightGBM classifier receives `class_weight='balanced'`\nso that each class contributes proportionally to its inverse frequency.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(\n                    handle_unknown=\"use_encoded_value\",\n                    unknown_value=-1,\n                    encoded_missing_value=-1,\n                ),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(\n        random_state=task[\"seed\"],\n        verbose=-1,\n        n_jobs=1,\n        class_weight=\"balanced\",  # <-- added balancing\n    )\n    model = (\n        LGBMRegressor(**params)\n        if task[\"task_type\"] == \"regression\"\n        else LGBMClassifier(**params)\n    )\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,6 +1,9 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Baseline LightGBM with class‑weight balancing.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All numeric columns are passed through unchanged.\n+Categorical columns are ordinal‑encoded with a sentinel value for unknown\n+or missing categories, allowing the model to handle unseen categories during\n+validation folds. The LightGBM classifier receives `class_weight='balanced'`\n+so that each class contributes proportionally to its inverse frequency.\n \"\"\"\n from lightgbm import LGBMClassifier, LGBMRegressor\n@@ -17,6 +20,9 @@\n             (\n                 \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n+                OrdinalEncoder(\n+                    handle_unknown=\"use_encoded_value\",\n+                    unknown_value=-1,\n+                    encoded_missing_value=-1,\n+                ),\n                 cols[\"categorical\"],\n             ),\n@@ -24,5 +30,14 @@\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n+    params = dict(\n+        random_state=task[\"seed\"],\n+        verbose=-1,\n+        n_jobs=1,\n+        class_weight=\"balanced\",  # <-- added balancing\n+    )\n+    model = (\n+        LGBMRegressor(**params)\n+        if task[\"task_type\"] == \"regression\"\n+        else LGBMClassifier(**params)\n+    )\n     return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  }
+ ],
+ "llm": {
+  "calls": 6,
+  "cached": 0,
+  "input_tokens": 14534,
+  "output_tokens": 5171,
+  "models": [
+   "groq:openai/gpt-oss-120b"
+  ],
+  "by_purpose": {
+   "plan": 1,
+   "propose": 4,
+   "repair": 1
+  },
+  "errors": 0
+ },
+ "benchmark": {
+  "dataset": "cmc",
+  "run": 1,
+  "seed": 43,
+  "agent_version": 2,
+  "test": 0.710589,
+  "minutes": 38.4,
+  "stop_reason": "patience",
+  "baselines_test": {
+   "dummy": 0.5,
+   "lightgbm": 0.710589,
+   "flaml": 0.752335
+  }
+ },
+ "created": "2026-12-14T08:00:51Z"
+}

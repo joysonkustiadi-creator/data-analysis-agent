@@ -1,0 +1,335 @@
+{
+ "bundle_version": 1,
+ "id": "phoneme-run0",
+ "title": "phoneme-run0",
+ "run_id": "agent0-20261216-104246",
+ "task": {
+  "type": "binary",
+  "target": "Class",
+  "metric": "roc_auc",
+  "higher_better": true,
+  "classes": 2,
+  "cv": "5 folds x 2 repeats",
+  "dev_rows": 3242,
+  "holdout_rows": 811,
+  "features": {
+   "numeric": 5,
+   "categorical": 0,
+   "datetime": 0,
+   "text": 0,
+   "id": 1,
+   "constant": 0
+  }
+ },
+ "baselines": [
+  {
+   "label": "dummy",
+   "mean": 0.5,
+   "std": 0.0,
+   "fold_scores": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "label": "lightgbm",
+   "mean": 0.9424740656598172,
+   "std": 0.011980133587566515,
+   "fold_scores": [
+    0.953543,
+    0.947827,
+    0.941255,
+    0.958515,
+    0.926787,
+    0.945403,
+    0.924118,
+    0.927913,
+    0.942025,
+    0.957355
+   ]
+  }
+ ],
+ "start": {
+  "label": "baseline_lightgbm",
+  "mean": 0.9424740656598172,
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "final": {
+  "label": "baseline_lightgbm",
+  "mean": 0.9424740656598172,
+  "std": 0.011980133587566515,
+  "fold_scores": [
+   0.953543,
+   0.947827,
+   0.941255,
+   0.958515,
+   0.926787,
+   0.945403,
+   0.924118,
+   0.927913,
+   0.942025,
+   0.957355
+  ],
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "holdout": {
+  "score": 0.9554387199906141,
+  "ci95": [
+   0.940796440384985,
+   0.9686027253100483
+  ],
+  "n_rows": 811,
+  "pipeline_label": "baseline_lightgbm",
+  "gap": -0.012964654330796965
+ },
+ "plan": {
+  "findings": [
+   "All features are numeric, fully observed, and roughly standardized (mean≈0, std≈1), but V5 contains ~4 % extreme outliers beyond 3 IQR.",
+   "Univariate AUCs are relatively high (V4 = 0.704, V3 = 0.701), indicating strong individual predictive power and suggesting that additive (linear) models could capture a large part of the signal.",
+   "The target is moderately imbalanced (≈71 % vs 29 %); class‑weighting or balanced sampling may help, especially for models sensitive to imbalance.",
+   "Two rows are exact duplicates (0.1 %); they are unlikely to affect performance but could be removed for cleaner training.",
+   "LightGBM already achieves very high CV AUC (0.942 ± 0.012), showing that tree ensembles exploit non‑linear interactions effectively."
+  ],
+  "ideas": [
+   "Train a regularized logistic regression (L2) on the standardized features with class‑weight balancing. *Reason:* High univariate AUCs and near‑standardized numeric features suggest a strong additive component that a linear model can capture.",
+   "Train a ridge‑penalized linear model on the same data after applying a robust scaler (median ± IQR) to V5 to mitigate its outliers. *Reason:* Outliers in V5 may distort linear coefficients; robust scaling can improve linear model stability.",
+   "Train a linear model with polynomial interaction features of degree 2 (only for V1‑V4) while keeping V5 raw. *Reason:* Tree models already capture interactions; adding limited quadratic terms to a linear model may bridge the gap without over‑complicating.",
+   "Retrain LightGBM with increased max_depth (e.g., 12) and a lower learning_rate (e.g., 0.03) while keeping other defaults. *Reason:* Deeper trees and slower learning can capture finer patterns and may boost the already strong AUC.",
+   "Retrain LightGBM with class_weight set to “balanced” (or scale_pos_weight ≈ 0.71/0.29). *Reason:* Adjusting for the 70/30 class split can improve calibration and possibly AUC for tree ensembles.",
+   "Apply clipping to V5 at the 1st and 99th percentiles before feeding it to LightGBM (no other scaling). *Reason:* LightGBM is robust to monotonic transforms, but extreme outliers can still affect split decisions; clipping reduces noise.",
+   "Replace LightGBM with XGBoost (same hyperparameters) to test a different gradient‑boosting implementation. *Reason:* Different regularization and tree construction may yield a modest gain over the current ensemble.",
+   "Add a shallow multilayer perceptron (e.g., 2 hidden layers of 64 units, ReLU, Adam optimizer) on the standardized features. *Reason:* Neural nets can model non‑linear relationships while handling standardized inputs; worth testing after tree/linear baselines."
+  ],
+  "adjusted": "",
+  "model": "groq:openai/gpt-oss-120b",
+  "followed_in_order": true
+ },
+ "eda": {
+  "findings": [
+   {
+    "severity": "info",
+    "kind": "drift",
+    "message": "test rows look like training rows (adversarial AUC 0.51)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "duplicates",
+    "message": "2 duplicate feature rows (0.1%)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'V5' has 4.1% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "V5"
+    ]
+   }
+  ],
+  "signal": [
+   {
+    "column": "V4",
+    "role": "numeric",
+    "score": 0.7042
+   },
+   {
+    "column": "V3",
+    "role": "numeric",
+    "score": 0.7006
+   },
+   {
+    "column": "V1",
+    "role": "numeric",
+    "score": 0.6618
+   },
+   {
+    "column": "V2",
+    "role": "numeric",
+    "score": 0.649
+   },
+   {
+    "column": "V5",
+    "role": "numeric",
+    "score": 0.5302
+   }
+  ],
+  "signal_name": "univariate AUC",
+  "drift_auc": 0.5135
+ },
+ "steps": [
+  {
+   "iteration": 1,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the LightGBM model with a balanced L2‑regularized logistic regression on standardized numeric features.",
+   "hypothesis": "Replace the LightGBM model with a balanced L2‑regularized logistic regression on standardized numeric features.",
+   "rationale": "All features are numeric and already roughly centered; a linear model with proper scaling and class‑weight balancing can capture the strong additive signal observed in the univariate AUCs, potentially improving discrimination over the tree baseline.",
+   "plan_idea": 1,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.13353, better on 0/10 folds, p = 1.000)",
+   "mean": 0.8089423325684294,
+   "std": 0.01835862139818599,
+   "fold_scores": [
+    0.823739,
+    0.81848,
+    0.793404,
+    0.811779,
+    0.794312,
+    0.797618,
+    0.792439,
+    0.797713,
+    0.805619,
+    0.854321
+   ],
+   "mean_delta": -0.13353169999999998,
+   "p_value": 0.9999999820129141,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.9424740656598172,
+   "code": "\"\"\"Experiment 1: Balanced L2‑regularized Logistic Regression on standardized features.\n\nAll features are numeric (V1‑V5). The pipeline standardizes each numeric column\nwith a StandardScaler and fits a LogisticRegression model with L2 penalty,\nclass_weight='balanced', and a fixed random_state for reproducibility.\n\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with key \"numeric\" listing numeric column names.\n        - \"seed\": int used for random_state.\n        - \"task_type\": either \"classification\" or \"regression\"\n          (here we only handle classification).\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted pipeline that can be .fit(X, y) and .predict_proba(X).\n    \"\"\"\n    cols = task[\"columns\"]\n    numeric_cols = cols.get(\"numeric\", [])\n\n    # Preprocess: standardize numeric columns; no categorical/text/datetime present.\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", StandardScaler(), numeric_cols)\n        ],\n        remainder=\"drop\",\n    )\n\n    # Logistic regression with L2 regularization, balanced class weights.\n    # Using 'lbfgs' solver (default) which supports L2 and works well for small‑medium data.\n    model = LogisticRegression(\n        penalty=\"l2\",\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n        max_iter=1000,\n        n_jobs=1,               # enforce single‑threaded training\n        solver=\"lbfgs\",\n    )\n\n    # Assemble pipeline\n    pipeline = Pipeline(\n        steps=[\n            (\"pre\", preprocessor),\n            (\"model\", model),\n        ]\n    )\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,60 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Experiment 1: Balanced L2‑regularized Logistic Regression on standardized features.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All features are numeric (V1‑V5). The pipeline standardizes each numeric column\n+with a StandardScaler and fits a LogisticRegression model with L2 penalty,\n+class_weight='balanced', and a fixed random_state for reproducibility.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n from sklearn.compose import ColumnTransformer\n+from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import StandardScaler\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain:\n+        - \"columns\": dict with key \"numeric\" listing numeric column names.\n+        - \"seed\": int used for random_state.\n+        - \"task_type\": either \"classification\" or \"regression\"\n+          (here we only handle classification).\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        Unfitted pipeline that can be .fit(X, y) and .predict_proba(X).\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+    numeric_cols = cols.get(\"numeric\", [])\n+\n+    # Preprocess: standardize numeric columns; no categorical/text/datetime present.\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", StandardScaler(), numeric_cols)\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Logistic regression with L2 regularization, balanced class weights.\n+    # Using 'lbfgs' solver (default) which supports L2 and works well for small‑medium data.\n+    model = LogisticRegression(\n+        penalty=\"l2\",\n+        class_weight=\"balanced\",\n+        random_state=task[\"seed\"],\n+        max_iter=1000,\n+        n_jobs=1,               # enforce single‑threaded training\n+        solver=\"lbfgs\",\n+    )\n+\n+    # Assemble pipeline\n+    pipeline = Pipeline(\n+        steps=[\n+            (\"pre\", preprocessor),\n+            (\"model\", model),\n+        ]\n+    )\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 2,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Applying a robust scaler to the outlier‑prone feature V5 while using a ridge‑penalized logistic regression will improve AUC compared to the previous linear baseline.",
+   "hypothesis": "Applying a robust scaler to the outlier‑prone feature V5 while using a ridge‑penalized logistic regression will improve AUC compared to the previous linear baseline.",
+   "rationale": "V5 contains extreme outliers that can distort coefficient estimates; scaling it with a median‑based robust scaler reduces their influence, and a balanced logistic regression can capture the strong linear signal present in the data.",
+   "plan_idea": 2,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.13353, better on 0/10 folds, p = 1.000)",
+   "mean": 0.8089457740352162,
+   "std": 0.0183503864026226,
+   "fold_scores": [
+    0.823796,
+    0.818389,
+    0.793381,
+    0.811779,
+    0.794335,
+    0.797629,
+    0.792474,
+    0.797736,
+    0.805631,
+    0.854309
+   ],
+   "mean_delta": -0.13352819999999999,
+   "p_value": 0.9999999820311926,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.9424740656598172,
+   "code": "\"\"\"Experiment 2: Ridge‑penalized logistic regression with robust scaling for V5.\n\nAll numeric features are imputed with the median. Features V1‑V4 are standardized,\nwhile V5 is transformed with a RobustScaler (median and IQR) to mitigate its\noutliers. The model uses L2 regularization (LogisticRegression) with class‑weight\nbalancing.\n\nThe pipeline is fully self‑contained: fit() learns imputation, scaling, and the\nlogistic regression coefficients; predict_proba() returns class probabilities.\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler, StandardScaler\nfrom typing import Any, Dict\n\n\ndef build_pipeline(task: Dict[str, Any]):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for binary classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain the keys:\n        - \"columns\": dict with a \"numeric\" list of column names.\n        - \"seed\": int, random state for reproducibility.\n        - \"task_type\": str, expected to be \"classification\".\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted pipeline that can be .fit(X, y) and .predict_proba(X).\n    \"\"\"\n    cols = task[\"columns\"]\n    numeric_cols = cols.get(\"numeric\", [])\n\n    # Identify V5 (the column with outliers) and the remaining numeric columns.\n    v5_col = [\"V5\"] if \"V5\" in numeric_cols else []\n    other_numeric = [c for c in numeric_cols if c != \"V5\"]\n\n    # Preprocess: median imputation + scaling.\n    preprocess = ColumnTransformer(\n        transformers=[\n            # Standard scaling for V1‑V4 (or any other numeric except V5).\n            (\n                \"num_std\",\n                Pipeline(\n                    [\n                        (\"imputer\", SimpleImputer(strategy=\"median\")),\n                        (\"scaler\", StandardScaler()),\n                    ]\n                ),\n                other_numeric,\n            ),\n            # Robust scaling for V5 to handle extreme outliers.\n            (\n                \"v5_robust\",\n                Pipeline(\n                    [\n                        (\"imputer\", SimpleImputer(strategy=\"median\")),\n                        (\"scaler\", RobustScaler()),\n                    ]\n                ),\n                v5_col,\n            ),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Ridge‑penalized logistic regression (L2) with balanced class weights.\n    model = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n        max_iter=1000,\n        n_jobs=1,\n        solver=\"lbfgs\",\n    )\n\n    return Pipeline([(\"preprocess\", preprocess), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,84 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Experiment 2: Ridge‑penalized logistic regression with robust scaling for V5.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All numeric features are imputed with the median. Features V1‑V4 are standardized,\n+while V5 is transformed with a RobustScaler (median and IQR) to mitigate its\n+outliers. The model uses L2 regularization (LogisticRegression) with class‑weight\n+balancing.\n+\n+The pipeline is fully self‑contained: fit() learns imputation, scaling, and the\n+logistic regression coefficients; predict_proba() returns class probabilities.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n from sklearn.compose import ColumnTransformer\n+from sklearn.impute import SimpleImputer\n+from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import RobustScaler, StandardScaler\n+from typing import Any, Dict\n \n \n-def build_pipeline(task):\n+def build_pipeline(task: Dict[str, Any]):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for binary classification.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain the keys:\n+        - \"columns\": dict with a \"numeric\" list of column names.\n+        - \"seed\": int, random state for reproducibility.\n+        - \"task_type\": str, expected to be \"classification\".\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        Unfitted pipeline that can be .fit(X, y) and .predict_proba(X).\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n+    numeric_cols = cols.get(\"numeric\", [])\n+\n+    # Identify V5 (the column with outliers) and the remaining numeric columns.\n+    v5_col = [\"V5\"] if \"V5\" in numeric_cols else []\n+    other_numeric = [c for c in numeric_cols if c != \"V5\"]\n+\n+    # Preprocess: median imputation + scaling.\n+    preprocess = ColumnTransformer(\n+        transformers=[\n+            # Standard scaling for V1‑V4 (or any other numeric except V5).\n             (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n+                \"num_std\",\n+                Pipeline(\n+                    [\n+                        (\"imputer\", SimpleImputer(strategy=\"median\")),\n+                        (\"scaler\", StandardScaler()),\n+                    ]\n+                ),\n+                other_numeric,\n+            ),\n+            # Robust scaling for V5 to handle extreme outliers.\n+            (\n+                \"v5_robust\",\n+                Pipeline(\n+                    [\n+                        (\"imputer\", SimpleImputer(strategy=\"median\")),\n+                        (\"scaler\", RobustScaler()),\n+                    ]\n+                ),\n+                v5_col,\n             ),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Ridge‑penalized logistic regression (L2) with balanced class weights.\n+    model = LogisticRegression(\n+        penalty=\"l2\",\n+        C=1.0,\n+        class_weight=\"balanced\",\n+        random_state=task[\"seed\"],\n+        max_iter=1000,\n+        n_jobs=1,\n+        solver=\"lbfgs\",\n+    )\n+\n+    return Pipeline([(\"preprocess\", preprocess), (\"model\", model)])\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 3,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace LightGBM with a logistic regression model that uses degree‑2 polynomial interaction features for V1‑V4 while keeping V5 raw.",
+   "hypothesis": "Replace LightGBM with a logistic regression model that uses degree‑2 polynomial interaction features for V1‑V4 while keeping V5 raw.",
+   "rationale": "Polynomial interactions among the strongest univariate features (V1‑V4) can capture non‑linear relationships that a plain linear model misses, while leaving V5 untouched avoids distorting its distribution; a balanced logistic regression should benefit from these richer features.",
+   "plan_idea": 3,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.06972, better on 0/10 folds, p = 1.000)",
+   "mean": 0.8727563802507939,
+   "std": 0.020616901781063027,
+   "fold_scores": [
+    0.884565,
+    0.877009,
+    0.86988,
+    0.89407,
+    0.840117,
+    0.87342,
+    0.857141,
+    0.847886,
+    0.869582,
+    0.913893
+   ],
+   "mean_delta": -0.06971779999999998,
+   "p_value": 0.9999988020671575,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.9424740656598172,
+   "code": "\"\"\"Pipeline with polynomial interaction features (degree 2) for V1‑V4\nand a balanced L2‑regularized logistic regression.\n\nAll preprocessing is contained inside the returned estimator, so the\nharness can fit it on each CV fold without external leakage.\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler, PolynomialFeatures\nfrom sklearn.linear_model import LogisticRegression\nfrom typing import Dict, Any\n\n\ndef build_pipeline(task: Dict[str, Any]):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for binary classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain at least:\n        - \"columns\": dict with key \"numeric\" listing all numeric feature names.\n        - \"seed\": int, random state for reproducibility.\n        - \"task_type\": str, expected to be \"classification\" for this problem.\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted pipeline ready for .fit(X, y) where X is a pandas DataFrame\n        with the original feature columns.\n    \"\"\"\n    numeric_cols = task[\"columns\"][\"numeric\"]\n\n    # Separate V1‑V4 (to receive polynomial features) and V5 (kept raw)\n    v5 = [c for c in numeric_cols if c == \"V5\"]\n    v1_4 = [c for c in numeric_cols if c != \"V5\"]\n\n    # Preprocess V1‑V4: standardize then generate degree‑2 polynomial interactions\n    poly_preprocess = Pipeline(\n        [\n            (\"scaler\", StandardScaler()),\n            (\"poly\", PolynomialFeatures(degree=2, include_bias=False)),\n        ]\n    )\n\n    # ColumnTransformer combines the two branches\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"poly_features\", poly_preprocess, v1_4),\n            (\"v5_raw\", \"passthrough\", v5),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Balanced logistic regression (L2 regularization)\n    model = LogisticRegression(\n        penalty=\"l2\",\n        class_weight=\"balanced\",\n        solver=\"lbfgs\",\n        max_iter=1000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    # Full pipeline\n    pipeline = Pipeline([(\"preprocess\", preprocessor), (\"model\", model)])\n\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,69 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Pipeline with polynomial interaction features (degree 2) for V1‑V4\n+and a balanced L2‑regularized logistic regression.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All preprocessing is contained inside the returned estimator, so the\n+harness can fit it on each CV fold without external leakage.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n from sklearn.compose import ColumnTransformer\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import StandardScaler, PolynomialFeatures\n+from sklearn.linear_model import LogisticRegression\n+from typing import Dict, Any\n \n \n-def build_pipeline(task):\n-    cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n+def build_pipeline(task: Dict[str, Any]):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for binary classification.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain at least:\n+        - \"columns\": dict with key \"numeric\" listing all numeric feature names.\n+        - \"seed\": int, random state for reproducibility.\n+        - \"task_type\": str, expected to be \"classification\" for this problem.\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        Unfitted pipeline ready for .fit(X, y) where X is a pandas DataFrame\n+        with the original feature columns.\n+    \"\"\"\n+    numeric_cols = task[\"columns\"][\"numeric\"]\n+\n+    # Separate V1‑V4 (to receive polynomial features) and V5 (kept raw)\n+    v5 = [c for c in numeric_cols if c == \"V5\"]\n+    v1_4 = [c for c in numeric_cols if c != \"V5\"]\n+\n+    # Preprocess V1‑V4: standardize then generate degree‑2 polynomial interactions\n+    poly_preprocess = Pipeline(\n         [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+            (\"scaler\", StandardScaler()),\n+            (\"poly\", PolynomialFeatures(degree=2, include_bias=False)),\n+        ]\n+    )\n+\n+    # ColumnTransformer combines the two branches\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"poly_features\", poly_preprocess, v1_4),\n+            (\"v5_raw\", \"passthrough\", v5),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Balanced logistic regression (L2 regularization)\n+    model = LogisticRegression(\n+        penalty=\"l2\",\n+        class_weight=\"balanced\",\n+        solver=\"lbfgs\",\n+        max_iter=1000,\n+        random_state=task[\"seed\"],\n+        n_jobs=1,\n+    )\n+\n+    # Full pipeline\n+    pipeline = Pipeline([(\"preprocess\", preprocessor), (\"model\", model)])\n+\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 4,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Increase LightGBM max_depth to 12 and lower learning_rate to 0.03 to allow deeper trees with slower learning.",
+   "hypothesis": "Increase LightGBM max_depth to 12 and lower learning_rate to 0.03 to allow deeper trees with slower learning.",
+   "rationale": "Deeper trees can capture finer patterns in the numeric features, while a smaller learning rate reduces the risk of over‑fitting, which should improve the already strong AUC.",
+   "plan_idea": 4,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00825, better on 0/10 folds, p = 0.999)",
+   "mean": 0.9342259918584042,
+   "std": 0.013627083545910664,
+   "fold_scores": [
+    0.943872,
+    0.936373,
+    0.928695,
+    0.952913,
+    0.915594,
+    0.941517,
+    0.914138,
+    0.921041,
+    0.933849,
+    0.954269
+   ],
+   "mean_delta": -0.008247999999999967,
+   "p_value": 0.9989185530342128,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.9424740656598172,
+   "code": "\"\"\"Baseline LightGBM with deeper trees and lower learning rate.\n\nThis pipeline applies simple preprocessing (passthrough for numeric columns,\nordinal encoding for categoricals) and trains a LightGBM model with\nmax_depth=12 and learning_rate=0.03. All other hyper‑parameters remain at\ntheir defaults, and the model respects the task seed and single‑threaded\nexecution constraints.\n\"\"\"\n\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible estimator for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"task_type\": \"classification\" or \"regression\"\n        - \"seed\": int, random seed\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n          (only numeric and categorical are used here)\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted pipeline ready for .fit(X, y) where X is a pandas DataFrame\n        with the original feature names.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Preprocess: keep numeric as‑is, ordinal‑encode categoricals (handle unknowns)\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", \"passthrough\", cols.get(\"numeric\", [])),\n            (\n                \"cat\",\n                OrdinalEncoder(\n                    handle_unknown=\"use_encoded_value\",\n                    unknown_value=-1,\n                    encoded_missing_value=-1,\n                ),\n                cols.get(\"categorical\", []),\n            ),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Common LightGBM parameters\n    common_params = dict(\n        random_state=task[\"seed\"],\n        n_jobs=1,\n        verbose=-1,\n        max_depth=12,\n        learning_rate=0.03,\n    )\n\n    # Choose classifier or regressor based on task type\n    if task[\"task_type\"] == \"regression\":\n        model = LGBMRegressor(**common_params)\n    else:\n        model = LGBMClassifier(**common_params)\n\n    # Assemble pipeline\n    pipeline = Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,7 +1,11 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Baseline LightGBM with deeper trees and lower learning rate.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+This pipeline applies simple preprocessing (passthrough for numeric columns,\n+ordinal encoding for categoricals) and trains a LightGBM model with\n+max_depth=12 and learning_rate=0.03. All other hyper‑parameters remain at\n+their defaults, and the model respects the task seed and single‑threaded\n+execution constraints.\n \"\"\"\n+\n from lightgbm import LGBMClassifier, LGBMRegressor\n from sklearn.compose import ColumnTransformer\n@@ -11,18 +15,57 @@\n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn compatible estimator for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain:\n+        - \"task_type\": \"classification\" or \"regression\"\n+        - \"seed\": int, random seed\n+        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n+          (only numeric and categorical are used here)\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        Unfitted pipeline ready for .fit(X, y) where X is a pandas DataFrame\n+        with the original feature names.\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n+\n+    # Preprocess: keep numeric as‑is, ordinal‑encode categoricals (handle unknowns)\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", \"passthrough\", cols.get(\"numeric\", [])),\n             (\n                 \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n+                OrdinalEncoder(\n+                    handle_unknown=\"use_encoded_value\",\n+                    unknown_value=-1,\n+                    encoded_missing_value=-1,\n+                ),\n+                cols.get(\"categorical\", []),\n             ),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Common LightGBM parameters\n+    common_params = dict(\n+        random_state=task[\"seed\"],\n+        n_jobs=1,\n+        verbose=-1,\n+        max_depth=12,\n+        learning_rate=0.03,\n+    )\n+\n+    # Choose classifier or regressor based on task type\n+    if task[\"task_type\"] == \"regression\":\n+        model = LGBMRegressor(**common_params)\n+    else:\n+        model = LGBMClassifier(**common_params)\n+\n+    # Assemble pipeline\n+    pipeline = Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  }
+ ],
+ "llm": {
+  "calls": 5,
+  "cached": 0,
+  "input_tokens": 10291,
+  "output_tokens": 4855,
+  "models": [
+   "groq:openai/gpt-oss-120b"
+  ],
+  "by_purpose": {
+   "plan": 1,
+   "propose": 4
+  },
+  "errors": 0
+ },
+ "benchmark": {
+  "dataset": "phoneme",
+  "run": 0,
+  "seed": 42,
+  "agent_version": 2,
+  "test": 0.95362,
+  "minutes": 1.8,
+  "stop_reason": "patience",
+  "baselines_test": {
+   "dummy": 0.5,
+   "lightgbm": 0.95362,
+   "flaml": 0.966749
+  }
+ },
+ "created": "2026-12-16T03:42:46Z"
+}

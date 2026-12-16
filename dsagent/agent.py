@@ -95,6 +95,8 @@ class Agent:
         self._log = log
         self.metric = get_metric(store.spec.metric)
         self.t0 = time.monotonic()
+        # the client may be shared across runs (the benchmark does this): count this run only
+        self._calls0, self._tokens0 = llm.live_calls, llm.tokens_used
         self.evals_used = 0
         self.iteration = 0
         self.summary = AgentSummary(stop_reason="")
@@ -109,7 +111,7 @@ class Agent:
     def _check_limits(self) -> None:
         if time.monotonic() - self.t0 > self.cfg.time_limit_s:
             raise _Stop("time_limit")
-        if self.llm.tokens_used > self.cfg.max_tokens:
+        if self.llm.tokens_used - self._tokens0 > self.cfg.max_tokens:
             raise _Stop("token_budget")
 
     def _chat(self, messages: list[dict], purpose: str) -> LLMResponse:
@@ -317,7 +319,8 @@ class Agent:
         best, _ = self.store.get_best()
         s.best_label, s.best_mean = best.label, best.mean
         s.evals_used = self.evals_used
-        s.llm_live_calls, s.llm_tokens = self.llm.live_calls, self.llm.tokens_used
+        s.llm_live_calls = self.llm.live_calls - self._calls0
+        s.llm_tokens = self.llm.tokens_used - self._tokens0
         s.elapsed_s = round(time.monotonic() - self.t0, 1)
         self.store.log({"event": "agent_run", **{k: v for k, v in s.to_dict().items() if k != "log"}})
         return s

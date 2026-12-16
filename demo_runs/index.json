@@ -1,0 +1,330 @@
+{
+ "bundle_version": 1,
+ "updated": "2026-12-16T12:36:28",
+ "runs": [
+  {
+   "id": "abalone-run0",
+   "title": "abalone-run0",
+   "task_type": "regression",
+   "metric": "rmse",
+   "higher_better": false,
+   "start": 2.2431937192916456,
+   "final_cv": 2.2278882988683013,
+   "final_label": "iter4",
+   "holdout": 2.0939357008157207,
+   "kept": 1,
+   "evaluated": 8,
+   "benchmark": {
+    "dataset": "abalone",
+    "run": 0,
+    "seed": 42,
+    "agent_version": 2,
+    "test": 2.195316,
+    "minutes": 4.0,
+    "stop_reason": "max_evals",
+    "baselines_test": {
+     "dummy": 3.243767,
+     "lightgbm": 2.204605,
+     "flaml": 2.14209
+    }
+   }
+  },
+  {
+   "id": "abalone-run1",
+   "title": "abalone-run1",
+   "task_type": "regression",
+   "metric": "rmse",
+   "higher_better": false,
+   "start": 2.2423349784847746,
+   "final_cv": 2.2423349784847746,
+   "final_label": "baseline_lightgbm",
+   "holdout": 2.099500094535841,
+   "kept": 0,
+   "evaluated": 4,
+   "benchmark": {
+    "dataset": "abalone",
+    "run": 1,
+    "seed": 43,
+    "agent_version": 2,
+    "test": 2.204605,
+    "minutes": 1.6,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 3.243767,
+     "lightgbm": 2.204605,
+     "flaml": 2.14209
+    }
+   }
+  },
+  {
+   "id": "cmc-run0",
+   "title": "cmc-run0",
+   "task_type": "multiclass",
+   "metric": "roc_auc_ovr",
+   "higher_better": true,
+   "start": 0.6867166033063095,
+   "final_cv": 0.7294055956172482,
+   "final_label": "iter2",
+   "holdout": 0.7294217488578375,
+   "kept": 1,
+   "evaluated": 6,
+   "benchmark": {
+    "dataset": "cmc",
+    "run": 0,
+    "seed": 42,
+    "agent_version": 2,
+    "test": 0.742903,
+    "minutes": 3.8,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.710589,
+     "flaml": 0.752335
+    }
+   }
+  },
+  {
+   "id": "cmc-run1",
+   "title": "cmc-run1",
+   "task_type": "multiclass",
+   "metric": "roc_auc_ovr",
+   "higher_better": true,
+   "start": 0.7110438756005365,
+   "final_cv": 0.7110438756005365,
+   "final_label": "baseline_lightgbm",
+   "holdout": 0.6754028689379316,
+   "kept": 0,
+   "evaluated": 5,
+   "benchmark": {
+    "dataset": "cmc",
+    "run": 1,
+    "seed": 43,
+    "agent_version": 2,
+    "test": 0.710589,
+    "minutes": 38.4,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.710589,
+     "flaml": 0.752335
+    }
+   }
+  },
+  {
+   "id": "credit-g-run0",
+   "title": "credit-g-run0",
+   "task_type": "binary",
+   "metric": "roc_auc",
+   "higher_better": true,
+   "start": 0.728373015873016,
+   "final_cv": 0.7626653439153439,
+   "final_label": "iter2",
+   "holdout": 0.8091005291005291,
+   "kept": 1,
+   "evaluated": 6,
+   "benchmark": {
+    "dataset": "credit-g",
+    "run": 0,
+    "seed": 42,
+    "agent_version": 2,
+    "test": 0.826438,
+    "minutes": 17.2,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.811352,
+     "flaml": 0.838095
+    }
+   }
+  },
+  {
+   "id": "credit-g-run1",
+   "title": "credit-g-run1",
+   "task_type": "binary",
+   "metric": "roc_auc",
+   "higher_better": true,
+   "start": 0.7246362433862433,
+   "final_cv": 0.7535052910052911,
+   "final_label": "iter1",
+   "holdout": 0.7513227513227514,
+   "kept": 1,
+   "evaluated": 5,
+   "benchmark": {
+    "dataset": "credit-g",
+    "run": 1,
+    "seed": 43,
+    "agent_version": 2,
+    "test": 0.809981,
+    "minutes": 3.4,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.811352,
+     "flaml": 0.838095
+    }
+   }
+  },
+  {
+   "id": "kc1-run0",
+   "title": "kc1-run0",
+   "task_type": "binary",
+   "metric": "roc_auc",
+   "higher_better": true,
+   "start": 0.7491750567306708,
+   "final_cv": 0.8050622209171637,
+   "final_label": "iter1",
+   "holdout": 0.7810310691440756,
+   "kept": 1,
+   "evaluated": 5,
+   "benchmark": {
+    "dataset": "kc1",
+    "run": 0,
+    "seed": 42,
+    "agent_version": 2,
+    "test": 0.798193,
+    "minutes": 17.9,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.783263,
+     "flaml": 0.836883
+    }
+   }
+  },
+  {
+   "id": "kc1-run1",
+   "title": "kc1-run1",
+   "task_type": "binary",
+   "metric": "roc_auc",
+   "higher_better": true,
+   "start": 0.7571662059584924,
+   "final_cv": 0.782911776915989,
+   "final_label": "iter1",
+   "holdout": 0.8568382576911362,
+   "kept": 1,
+   "evaluated": 5,
+   "benchmark": {
+    "dataset": "kc1",
+    "run": 1,
+    "seed": 43,
+    "agent_version": 2,
+    "test": 0.798165,
+    "minutes": 2.4,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.783263,
+     "flaml": 0.836883
+    }
+   }
+  },
+  {
+   "id": "phoneme-run0",
+   "title": "phoneme-run0",
+   "task_type": "binary",
+   "metric": "roc_auc",
+   "higher_better": true,
+   "start": 0.9424740656598172,
+   "final_cv": 0.9424740656598172,
+   "final_label": "baseline_lightgbm",
+   "holdout": 0.9554387199906141,
+   "kept": 0,
+   "evaluated": 4,
+   "benchmark": {
+    "dataset": "phoneme",
+    "run": 0,
+    "seed": 42,
+    "agent_version": 2,
+    "test": 0.95362,
+    "minutes": 1.8,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.95362,
+     "flaml": 0.966749
+    }
+   }
+  },
+  {
+   "id": "phoneme-run1",
+   "title": "phoneme-run1",
+   "task_type": "binary",
+   "metric": "roc_auc",
+   "higher_better": true,
+   "start": 0.9415394126162248,
+   "final_cv": 0.9415394126162248,
+   "final_label": "baseline_lightgbm",
+   "holdout": 0.9455101412292665,
+   "kept": 0,
+   "evaluated": 5,
+   "benchmark": {
+    "dataset": "phoneme",
+    "run": 1,
+    "seed": 43,
+    "agent_version": 2,
+    "test": 0.95362,
+    "minutes": 2.2,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.95362,
+     "flaml": 0.966749
+    }
+   }
+  },
+  {
+   "id": "vehicle-run0",
+   "title": "vehicle-run0",
+   "task_type": "multiclass",
+   "metric": "roc_auc_ovr",
+   "higher_better": true,
+   "start": 0.9327237770830447,
+   "final_cv": 0.9327237770830447,
+   "final_label": "baseline_lightgbm",
+   "holdout": 0.9147658934707904,
+   "kept": 0,
+   "evaluated": 4,
+   "benchmark": {
+    "dataset": "vehicle",
+    "run": 0,
+    "seed": 42,
+    "agent_version": 2,
+    "test": 0.921324,
+    "minutes": 2.4,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.921324,
+     "flaml": 0.913806
+    }
+   }
+  },
+  {
+   "id": "vehicle-run1",
+   "title": "vehicle-run1",
+   "task_type": "multiclass",
+   "metric": "roc_auc_ovr",
+   "higher_better": true,
+   "start": 0.919233035378964,
+   "final_cv": 0.9344729476159206,
+   "final_label": "iter1_fix1",
+   "holdout": 0.93910852293936,
+   "kept": 1,
+   "evaluated": 6,
+   "benchmark": {
+    "dataset": "vehicle",
+    "run": 1,
+    "seed": 43,
+    "agent_version": 2,
+    "test": 0.949159,
+    "minutes": 5.0,
+    "stop_reason": "patience",
+    "baselines_test": {
+     "dummy": 0.5,
+     "lightgbm": 0.921324,
+     "flaml": 0.913806
+    }
+   }
+  }
+ ]
+}

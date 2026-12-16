@@ -1,0 +1,4 @@
+# The replay app only reads exported JSON/HTML bundles: it needs neither the agent nor Docker.
+streamlit>=1.40
+pandas>=2.0
+altair>=5.0

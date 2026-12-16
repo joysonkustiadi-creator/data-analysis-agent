@@ -245,8 +245,10 @@ fallback) and a laptop CPU.
   that are significantly better in cross-validation, so the agent never finished below the
   model it started from.
 - **Against FLAML:** 1 better (vehicle), 5 worse, by 0.013 to 0.058.
-- **Cost:** about 77,000 LLM tokens per run (926,000 for all 12) and a median of 3.6 minutes.
-  A few runs took 17 to 38 minutes because of slow fallbacks and one laptop sleep.
+- **Cost:** about 25,000 LLM tokens per run (15,000 to 38,000; 303,000 for all 12) and a
+  median of 3.6 minutes. A few runs took 17 to 38 minutes because of slow fallbacks and one
+  laptop sleep. (A first version of this table said 77,000 tokens per run: the result files had
+  stored a running total across the runs of a session. Counts now come from each run's own log.)
 
 Per-run details (start and best CV, holdout, test, what was kept) are in
 [`bench/RESULTS.md`](bench/RESULTS.md); every run's HTML report is reproducible from the
@@ -332,6 +334,30 @@ current run stops cleanly (exit code 2), and running the same command later repl
 LLM reply already received from the cache and continues where it stopped. Finished runs are
 never redone. `--datasets credit-g,kc1` limits the set.
 
+## Replay app
+
+A Streamlit app replays finished runs step by step: the benchmark overview, then for each run
+the plan, every experiment with its score, p-value, decision and code diff, the data checks, the
+final pipeline and the full HTML report. It reads exported bundles only (JSON and HTML, no data
+rows), makes no LLM calls and runs no code, so it is safe to host publicly.
+
+```
+python -m dsagent export --bench bench                  # bundle every finished benchmark run into demo_runs/
+python -m dsagent export --run runs/<id> --name churn-demo   # or bundle a single run
+pip install -r app/requirements.txt
+streamlit run app/streamlit_app.py
+```
+
+Links can point straight at a run: `?run=vehicle-run1`.
+
+**Hosting it on Hugging Face Spaces (free):** create a Space with the Docker SDK, then
+
+```
+python scripts/build_space.py                          # writes space_build/ (Space card, Dockerfile, app, demo_runs)
+hf auth login                                          # paste a write token when prompted
+hf upload <user>/<space> space_build . --repo-type space --delete "*"
+```
+
 ## Project layout
 
 ```
@@ -354,11 +380,15 @@ dsagent/
   report.py          the HTML report (charts as inline SVG) and the number-checked summary
   finalize.py        holdout once + refit + submission + report
   bench.py           benchmark: prepare datasets, baselines, agent runs, RESULTS.md
+  export.py          replay bundles for the app (no data rows)
   env.py             .env loader
   cli.py             command line interface
+app/                 Streamlit replay app (reads demo_runs/ only)
+demo_runs/           exported replay bundles shown by the app
 docker/              sandbox image definition (pinned library versions)
-scripts/             demo data generator
-tests/               120 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
+scripts/             demo data generator, Space builder
+space/               Hugging Face Space files (Dockerfile, card, pinned requirements)
+tests/               131 tests (offline: scripted LLM + fake HTTP server); run with `python -m pytest -q`
 ```
 
 A run folder looks like this:

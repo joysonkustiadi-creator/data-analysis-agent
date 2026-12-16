@@ -73,6 +73,11 @@ def test_agent_runs_are_scored_and_summarised(bench_dir, local, tmp_path):
         r = json.loads((bench_dir / "results" / "churn" / f"agent_{i}.json").read_text())
         assert r["status"] == "done" and r["seed"] == 42 + i and 0.6 < r["test"] <= 1
         assert r["holdout"] is not None and r["kept"] >= 1 and r["agent_version"] == 2
+    # the LLM client is shared across runs, but each result counts its own run's tokens
+    saved = [json.loads((bench_dir / "results" / "churn" / f"agent_{i}.json").read_text()) for i in range(2)]
+    from_db = [a for r in bench.collect(bench_dir) for a in r["agents"]]
+    assert [a["llm_tokens"] for a in saved] == [a["llm_tokens"] for a in from_db]
+    assert all(a["llm_tokens"] > 0 for a in saved)
     text = bench.write_results(bench_dir).read_text(encoding="utf-8")
     assert "| churn | binary | roc_auc | 0.5000 |" in text and "Agent vs default LightGBM:" in text
     assert text.count("| churn | ") == 3  # summary row + one row per run

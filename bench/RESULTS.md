@@ -17,7 +17,7 @@ Positive differences mean the agent is better (sign flipped for RMSE). Differenc
 
 - Agent vs default LightGBM: 5 better, 1 tied, 0 worse
 - Agent vs FLAML: 1 better, 0 tied, 5 worse
-- Per agent run: 77,196 LLM tokens and 8 minutes on average (free tiers, laptop CPU)
+- Per agent run: 25,261 LLM tokens on average (303,128 in total) and a median of 3.6 minutes (free tiers, laptop CPU)
 
 ## Per run
 

@@ -11,6 +11,7 @@
     python -m dsagent report    --run runs/<id>            (rebuild report.html)
     python -m dsagent run       --train data/train.csv --target churn [--test ...]   (everything)
     python -m dsagent bench prepare|baselines|agent|report|all   (benchmark, see README)
+    python -m dsagent export --bench bench | --run runs/<id> [--name churn-demo]   (bundles for the replay app)
     python -m dsagent llm-check [--llm groq,gemini]
     python -m dsagent show      --run runs/<id>
     python -m dsagent check-docker
@@ -340,6 +341,21 @@ def cmd_run(a) -> None:
     print(f"\nopen the report: {store.root / 'report.html'}")
 
 
+def cmd_export(a) -> None:
+    from pathlib import Path as _P
+
+    from . import export
+
+    if not a.bench and not a.run:
+        sys.exit("error: give --bench DIR and/or --run DIR")
+    if a.bench:
+        if not export.export_bench(_P(a.bench), _P(a.out)):
+            sys.exit(f"error: no finished benchmark runs found in {a.bench}")
+    if a.run:
+        export.export_run(_P(a.run), _P(a.out), name=a.name)
+    print(f"bundles: {a.out} (view them with: streamlit run app/streamlit_app.py)")
+
+
 def cmd_bench(a) -> None:
     from pathlib import Path as _P
 
@@ -474,6 +490,13 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--unsafe-local", action="store_true")
     llm_opts(rn)
     rn.set_defaults(func=cmd_run)
+
+    ex = sub.add_parser("export", help="bundle finished runs for the replay app (no data rows)")
+    ex.add_argument("--bench", help="benchmark folder: export every finished agent run in it")
+    ex.add_argument("--run", help="one run folder to export")
+    ex.add_argument("--name", help="name for --run in the app (default: the run id)")
+    ex.add_argument("--out", default="demo_runs")
+    ex.set_defaults(func=cmd_export)
 
     bn = sub.add_parser("bench", help="benchmark on public OpenML datasets")
     bn.add_argument("action", choices=["prepare", "baselines", "agent", "report", "all"])

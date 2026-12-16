@@ -1,0 +1,891 @@
+{
+ "bundle_version": 1,
+ "id": "kc1-run0",
+ "title": "kc1-run0",
+ "run_id": "agent0-20261214-154243",
+ "task": {
+  "type": "binary",
+  "target": "defects",
+  "metric": "roc_auc",
+  "higher_better": true,
+  "classes": 2,
+  "cv": "5 folds x 2 repeats",
+  "dev_rows": 1264,
+  "holdout_rows": 317,
+  "features": {
+   "numeric": 21,
+   "categorical": 0,
+   "datetime": 0,
+   "text": 0,
+   "id": 1,
+   "constant": 0
+  }
+ },
+ "baselines": [
+  {
+   "label": "dummy",
+   "mean": 0.5,
+   "std": 0.0,
+   "fold_scores": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "label": "lightgbm",
+   "mean": 0.7491750567306708,
+   "std": 0.029742084473207173,
+   "fold_scores": [
+    0.73041,
+    0.794812,
+    0.780254,
+    0.736101,
+    0.760142,
+    0.752217,
+    0.69105,
+    0.762581,
+    0.714833,
+    0.769351
+   ]
+  }
+ ],
+ "start": {
+  "label": "baseline_lightgbm",
+  "mean": 0.7491750567306708,
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "final": {
+  "label": "iter1",
+  "mean": 0.8050622209171637,
+  "std": 0.029846506623400982,
+  "fold_scores": [
+   0.752097,
+   0.850288,
+   0.808172,
+   0.781033,
+   0.834056,
+   0.783249,
+   0.786425,
+   0.801162,
+   0.847352,
+   0.806789
+  ],
+  "code": "\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", RobustScaler(), cols[\"numeric\"]),\n        ],\n        remainder=\"drop\",\n    )\n    model = LogisticRegression(\n        penalty=\"l2\",\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n        max_iter=1000,\n    )\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "holdout": {
+  "score": 0.7810310691440756,
+  "ci95": [
+   0.7195329766342698,
+   0.8385487887072168
+  ],
+  "n_rows": 317,
+  "pipeline_label": "iter1",
+  "gap": 0.024031151773088122
+ },
+ "plan": {
+  "findings": [
+   "Several numeric features (b, t, lOCode, n, e, v, total_Opnd, total_Op, d, loc) achieve univariate AUC ≈ 0.78‑0.80, indicating strong individual predictive power.",
+   "The dataset is heavily right‑skewed with 4‑12 % extreme outliers in many columns, which can destabilize linear models and affect regularization.",
+   "38.9 % of rows are exact duplicates; 8 duplicate groups contain conflicting labels, suggesting label noise and a limited “noise ceiling.”",
+   "Class imbalance is pronounced (15 % positives); metrics are threshold‑free (ROC‑AUC) but class‑weighting or imbalance‑aware losses can still improve learning.",
+   "LightGBM (tree ensemble) currently yields 0.749 ± 0.030 AUC, leaving room for improvement through regularization, feature pruning, or alternative model families."
+  ],
+  "ideas": [
+   "Train an L2‑regularized logistic regression on all features after robust scaling, using class‑weight = inverse class frequency. *Reason:* Strong linear signal from top features and the need to handle imbalance; scaling mitigates heavy tails for a linear model.",
+   "Add a positive‑class weight (scale_pos_weight ≈ n_negative/n_positive) to the LightGBM objective. *Reason:* Directly addresses the 15 % positive class, often boosting AUC for imbalanced data.",
+   "Reduce LightGBM tree depth to 6 and raise min_child_samples to 30 (or use max_depth and min_data_in_leaf). *Reason:* Shallower trees and larger leaves curb over‑fitting to duplicate rows and noisy labels.",
+   "Limit the feature set to the 12 highest‑scoring univariate AUC features (b, t, lOCode, n, e, v, total_Opnd, total_Op, d, loc, uniq_Opnd, uniq_Op). *Reason:* Concentrates learning on the most informative variables, discarding weaker/noisy columns.",
+   "Collapse exact duplicate rows by keeping a single instance with a label equal to the majority vote (or weighted sample). *Reason:* Removes redundant information and mitigates the impact of conflicting duplicate labels.",
+   "Switch to CatBoost (default parameters) instead of LightGBM. *Reason:* Provides an alternative gradient‑boosted tree implementation that often handles skewed numeric data and categorical‑like patterns better.",
+   "Train an XGBoost linear booster (shotgun) with elastic‑net regularization and class weighting. *Reason:* Offers another linear‑model family to compare against logistic regression and tree ensembles.",
+   "Enable label smoothing (e.g., smoothing = 0.1) or use focal loss in LightGBM. *Reason:* Softens the effect of noisy/conflicting duplicate labels, potentially raising the achievable AUC."
+  ],
+  "adjusted": "",
+  "model": "groq:openai/gpt-oss-120b",
+  "followed_in_order": true
+ },
+ "eda": {
+  "findings": [
+   {
+    "severity": "warning",
+    "kind": "duplicates",
+    "message": "492 duplicate feature rows (38.9%); 8 duplicate groups have conflicting targets (label noise ceiling)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "drift",
+    "message": "test rows look like training rows (adversarial AUC 0.49)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "imbalance",
+    "message": "class True is only 15.4% of rows; class weights or threshold-free metrics matter",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'loc' has 4.0% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "loc"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'v(g)' has 5.9% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "v(g)"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'iv(g)' has 5.1% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "iv(g)"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'n' has 4.5% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "n"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'v' has 6.1% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "v"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'d' has 1.7% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "d"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'e' has 12.3% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "e"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'b' has 5.6% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "b"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'t' has 12.3% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "t"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'lOCode' has 4.3% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "lOCode"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'lOBlank' has 5.1% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "lOBlank"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'uniq_Opnd' has 1.6% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "uniq_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'total_Op' has 4.7% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'total_Opnd' has 4.6% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "outliers",
+    "message": "'branchCount' has 5.9% extreme outliers (beyond 3 IQR); consider clipping or robust scaling",
+    "columns": [
+     "branchCount"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'loc' and 'n' are almost collinear (|r| = 0.96); one may be enough",
+    "columns": [
+     "loc",
+     "n"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'loc' and 'v' are almost collinear (|r| = 0.95); one may be enough",
+    "columns": [
+     "loc",
+     "v"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'loc' and 'lOCode' are almost collinear (|r| = 0.99); one may be enough",
+    "columns": [
+     "loc",
+     "lOCode"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'loc' and 'total_Op' are almost collinear (|r| = 0.95); one may be enough",
+    "columns": [
+     "loc",
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'loc' and 'total_Opnd' are almost collinear (|r| = 0.95); one may be enough",
+    "columns": [
+     "loc",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'v(g)' and 'iv(g)' are almost collinear (|r| = 0.97); one may be enough",
+    "columns": [
+     "v(g)",
+     "iv(g)"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'v(g)' and 'branchCount' are almost collinear (|r| = 1.00); one may be enough",
+    "columns": [
+     "v(g)",
+     "branchCount"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'iv(g)' and 'branchCount' are almost collinear (|r| = 0.97); one may be enough",
+    "columns": [
+     "iv(g)",
+     "branchCount"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'n' and 'v' are almost collinear (|r| = 1.00); one may be enough",
+    "columns": [
+     "n",
+     "v"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'n' and 'b' are almost collinear (|r| = 0.98); one may be enough",
+    "columns": [
+     "n",
+     "b"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'n' and 'lOCode' are almost collinear (|r| = 0.97); one may be enough",
+    "columns": [
+     "n",
+     "lOCode"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'n' and 'total_Op' are almost collinear (|r| = 1.00); one may be enough",
+    "columns": [
+     "n",
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'n' and 'total_Opnd' are almost collinear (|r| = 1.00); one may be enough",
+    "columns": [
+     "n",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'v' and 'b' are almost collinear (|r| = 0.99); one may be enough",
+    "columns": [
+     "v",
+     "b"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'v' and 'lOCode' are almost collinear (|r| = 0.96); one may be enough",
+    "columns": [
+     "v",
+     "lOCode"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'v' and 'total_Op' are almost collinear (|r| = 0.99); one may be enough",
+    "columns": [
+     "v",
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'v' and 'total_Opnd' are almost collinear (|r| = 0.99); one may be enough",
+    "columns": [
+     "v",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'e' and 't' are almost collinear (|r| = 1.00); one may be enough",
+    "columns": [
+     "e",
+     "t"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'b' and 'total_Op' are almost collinear (|r| = 0.98); one may be enough",
+    "columns": [
+     "b",
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'b' and 'total_Opnd' are almost collinear (|r| = 0.98); one may be enough",
+    "columns": [
+     "b",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'lOCode' and 'total_Op' are almost collinear (|r| = 0.97); one may be enough",
+    "columns": [
+     "lOCode",
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'lOCode' and 'total_Opnd' are almost collinear (|r| = 0.96); one may be enough",
+    "columns": [
+     "lOCode",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'uniq_Opnd' and 'total_Opnd' are almost collinear (|r| = 0.96); one may be enough",
+    "columns": [
+     "uniq_Opnd",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "redundant",
+    "message": "'total_Op' and 'total_Opnd' are almost collinear (|r| = 0.99); one may be enough",
+    "columns": [
+     "total_Op",
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'loc' is strongly skewed (skew 3.2); a log/quantile transform may help linear models",
+    "columns": [
+     "loc"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'v(g)' is strongly skewed (skew 3.9); a log/quantile transform may help linear models",
+    "columns": [
+     "v(g)"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'ev(g)' is strongly skewed (skew 4.4); a log/quantile transform may help linear models",
+    "columns": [
+     "ev(g)"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'iv(g)' is strongly skewed (skew 4.3); a log/quantile transform may help linear models",
+    "columns": [
+     "iv(g)"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'n' is strongly skewed (skew 3.2); a log/quantile transform may help linear models",
+    "columns": [
+     "n"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'v' is strongly skewed (skew 3.8); a log/quantile transform may help linear models",
+    "columns": [
+     "v"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'d' is strongly skewed (skew 2.0); a log/quantile transform may help linear models",
+    "columns": [
+     "d"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'e' is strongly skewed (skew 6.4); a log/quantile transform may help linear models",
+    "columns": [
+     "e"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'b' is strongly skewed (skew 3.8); a log/quantile transform may help linear models",
+    "columns": [
+     "b"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'t' is strongly skewed (skew 6.4); a log/quantile transform may help linear models",
+    "columns": [
+     "t"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'lOCode' is strongly skewed (skew 3.3); a log/quantile transform may help linear models",
+    "columns": [
+     "lOCode"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'lOComment' is strongly skewed (skew 6.4); a log/quantile transform may help linear models",
+    "columns": [
+     "lOComment"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'lOBlank' is strongly skewed (skew 5.3); a log/quantile transform may help linear models",
+    "columns": [
+     "lOBlank"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'locCodeAndComment' is strongly skewed (skew 8.9); a log/quantile transform may help linear models",
+    "columns": [
+     "locCodeAndComment"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'uniq_Opnd' is strongly skewed (skew 2.3); a log/quantile transform may help linear models",
+    "columns": [
+     "uniq_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'total_Op' is strongly skewed (skew 3.3); a log/quantile transform may help linear models",
+    "columns": [
+     "total_Op"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'total_Opnd' is strongly skewed (skew 3.2); a log/quantile transform may help linear models",
+    "columns": [
+     "total_Opnd"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "skew",
+    "message": "'branchCount' is strongly skewed (skew 3.9); a log/quantile transform may help linear models",
+    "columns": [
+     "branchCount"
+    ]
+   },
+   {
+    "severity": "info",
+    "kind": "weak_features",
+    "message": "features with almost no signal on their own (may still help in interactions): locCodeAndComment",
+    "columns": [
+     "locCodeAndComment"
+    ]
+   }
+  ],
+  "signal": [
+   {
+    "column": "b",
+    "role": "numeric",
+    "score": 0.796
+   },
+   {
+    "column": "t",
+    "role": "numeric",
+    "score": 0.7907
+   },
+   {
+    "column": "lOCode",
+    "role": "numeric",
+    "score": 0.7896
+   },
+   {
+    "column": "n",
+    "role": "numeric",
+    "score": 0.7895
+   },
+   {
+    "column": "e",
+    "role": "numeric",
+    "score": 0.7892
+   },
+   {
+    "column": "v",
+    "role": "numeric",
+    "score": 0.789
+   },
+   {
+    "column": "total_Opnd",
+    "role": "numeric",
+    "score": 0.7876
+   },
+   {
+    "column": "total_Op",
+    "role": "numeric",
+    "score": 0.7868
+   },
+   {
+    "column": "d",
+    "role": "numeric",
+    "score": 0.7851
+   },
+   {
+    "column": "loc",
+    "role": "numeric",
+    "score": 0.7843
+   },
+   {
+    "column": "uniq_Opnd",
+    "role": "numeric",
+    "score": 0.7804
+   },
+   {
+    "column": "uniq_Op",
+    "role": "numeric",
+    "score": 0.7768
+   }
+  ],
+  "signal_name": "univariate AUC",
+  "drift_auc": 0.4885
+ },
+ "steps": [
+  {
+   "iteration": 1,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Train an L2-regularized logistic regression on all features after robust scaling with inverse class frequency weights.",
+   "hypothesis": "Train an L2-regularized logistic regression on all features after robust scaling with inverse class frequency weights.",
+   "rationale": "The features exhibit heavy right-skew and high outlier percentages, making `RobustScaler` essential for standardizing features before feeding them into a linear model. Additionally, severe class imbalance (15.4% positive) is directly addressed by setting `class_weight='balanced'`.",
+   "plan_idea": 1,
+   "status": "ok",
+   "decision": "keep",
+   "reason": "significant improvement (Δ +0.05589, better on 10/10 folds, p = 0.012)",
+   "mean": 0.8050622209171637,
+   "std": 0.029846506623400982,
+   "fold_scores": [
+    0.752097,
+    0.850288,
+    0.808172,
+    0.781033,
+    0.834056,
+    0.783249,
+    0.786425,
+    0.801162,
+    0.847352,
+    0.806789
+   ],
+   "mean_delta": 0.055887200000000005,
+   "p_value": 0.012366746505591275,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.7491750567306708,
+   "code": "\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", RobustScaler(), cols[\"numeric\"]),\n        ],\n        remainder=\"drop\",\n    )\n    model = LogisticRegression(\n        penalty=\"l2\",\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n        max_iter=1000,\n    )\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,11 +1,7 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n-\n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n-\"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\n from sklearn.compose import ColumnTransformer\n+from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import RobustScaler\n \n \n@@ -14,15 +10,13 @@\n     pre = ColumnTransformer(\n         [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+            (\"num\", RobustScaler(), cols[\"numeric\"]),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n+    model = LogisticRegression(\n+        penalty=\"l2\",\n+        class_weight=\"balanced\",\n+        random_state=task[\"seed\"],\n+        max_iter=1000,\n+    )\n     return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "provider": "gemini",
+   "model": "gemini-3.5-flash"
+  },
+  {
+   "iteration": 2,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the logistic regression with a LightGBM classifier that uses a scale_pos_weight equal to the negative‑to‑positive class ratio.",
+   "hypothesis": "Replace the logistic regression with a LightGBM classifier that uses a scale_pos_weight equal to the negative‑to‑positive class ratio.",
+   "rationale": "LightGBM can model non‑linear relationships present in the numeric features, and explicitly weighting the minority class often improves AUC on imbalanced binary problems.",
+   "plan_idea": 2,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.06755, better on 0/10 folds, p = 0.993)",
+   "mean": 0.7375078331640132,
+   "std": 0.033773547023577516,
+   "fold_scores": [
+    0.721663,
+    0.794093,
+    0.78301,
+    0.729631,
+    0.721018,
+    0.737719,
+    0.668524,
+    0.760304,
+    0.721064,
+    0.738052
+   ],
+   "mean_delta": -0.06755449999999999,
+   "p_value": 0.9928282477654792,
+   "compared_with": "iter1",
+   "best_before": 0.8050622209171637,
+   "code": "\"\"\"LightGBM classifier with RobustScaler and automatic scale_pos_weight.\"\"\"\nfrom __future__ import annotations\n\nfrom typing import Any, Dict\n\nimport numpy as np\nimport pandas as pd\nfrom sklearn.base import BaseEstimator, ClassifierMixin\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler\nfrom lightgbm import LGBMClassifier\n\n\nclass LightGBMWrapper(BaseEstimator, ClassifierMixin):\n    \"\"\"Sklearn‑compatible wrapper that computes scale_pos_weight from the training data.\"\"\"\n\n    def __init__(self, seed: int | None = None, **lgb_params: Any):\n        self.seed = seed\n        self.lgb_params = lgb_params\n\n    def fit(self, X: pd.DataFrame, y: np.ndarray, **fit_params: Any) -> \"LightGBMWrapper\":\n        # compute class frequencies\n        classes, counts = np.unique(y, return_counts=True)\n        # ensure binary 0/1\n        if set(classes) != {0, 1}:\n            raise ValueError(\"LightGBMWrapper expects binary labels 0/1.\")\n        n_neg = counts[0] if classes[0] == 0 else counts[1]\n        n_pos = counts[1] if classes[1] == 1 else counts[0]\n\n        # avoid division by zero\n        scale_pos_weight = n_neg / n_pos if n_pos > 0 else 1.0\n\n        # build the underlying LightGBM classifier\n        self._clf = LGBMClassifier(\n            **self.lgb_params,\n            random_state=self.seed,\n            n_jobs=1,\n            scale_pos_weight=scale_pos_weight,\n        )\n        self._clf.fit(X, y, **fit_params)\n        return self\n\n    def predict(self, X: pd.DataFrame, **predict_params: Any) -> np.ndarray:\n        return self._clf.predict(X, **predict_params)\n\n    def predict_proba(self, X: pd.DataFrame, **predict_params: Any) -> np.ndarray:\n        return self._clf.predict_proba(X, **predict_params)\n\n    # The following methods make the wrapper fully compatible with sklearn's\n    # get_params / set_params utilities.\n    def get_params(self, deep: bool = True) -> Dict[str, Any]:\n        params = {\"seed\": self.seed}\n        params.update(self.lgb_params)\n        return params\n\n    def set_params(self, **params: Any) -> \"LightGBMWrapper\":\n        if \"seed\" in params:\n            self.seed = params.pop(\"seed\")\n        self.lgb_params.update(params)\n        return self\n\n\ndef build_pipeline(task: Dict[str, Any]):\n    \"\"\"Return an unfitted sklearn Pipeline for the given task.\"\"\"\n    cols = task[\"columns\"]\n\n    # Robust scaling for all numeric columns (no categorical columns in this task)\n    preprocessor = ColumnTransformer(\n        transformers=[(\"num\", RobustScaler(), cols[\"numeric\"])],\n        remainder=\"drop\",\n    )\n\n    # LightGBM model – hyper‑parameters are kept modest to stay within time limits\n    lgb_params = {\n        \"objective\": \"binary\",\n        \"learning_rate\": 0.1,\n        \"n_estimators\": 200,\n        \"max_depth\": -1,          # unlimited depth (default)\n        \"num_leaves\": 31,\n        \"min_child_samples\": 20,\n        \"subsample\": 0.8,\n        \"colsample_bytree\": 0.8,\n        # other defaults are fine; scale_pos_weight will be set inside the wrapper\n    }\n\n    model = LightGBMWrapper(seed=task[\"seed\"], **lgb_params)\n\n    return Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,22 +1,89 @@\n-\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\n+\"\"\"LightGBM classifier with RobustScaler and automatic scale_pos_weight.\"\"\"\n+from __future__ import annotations\n+\n+from typing import Any, Dict\n+\n+import numpy as np\n+import pandas as pd\n+from sklearn.base import BaseEstimator, ClassifierMixin\n from sklearn.compose import ColumnTransformer\n-from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n from sklearn.preprocessing import RobustScaler\n+from lightgbm import LGBMClassifier\n \n \n-def build_pipeline(task):\n+class LightGBMWrapper(BaseEstimator, ClassifierMixin):\n+    \"\"\"Sklearn‑compatible wrapper that computes scale_pos_weight from the training data.\"\"\"\n+\n+    def __init__(self, seed: int | None = None, **lgb_params: Any):\n+        self.seed = seed\n+        self.lgb_params = lgb_params\n+\n+    def fit(self, X: pd.DataFrame, y: np.ndarray, **fit_params: Any) -> \"LightGBMWrapper\":\n+        # compute class frequencies\n+        classes, counts = np.unique(y, return_counts=True)\n+        # ensure binary 0/1\n+        if set(classes) != {0, 1}:\n+            raise ValueError(\"LightGBMWrapper expects binary labels 0/1.\")\n+        n_neg = counts[0] if classes[0] == 0 else counts[1]\n+        n_pos = counts[1] if classes[1] == 1 else counts[0]\n+\n+        # avoid division by zero\n+        scale_pos_weight = n_neg / n_pos if n_pos > 0 else 1.0\n+\n+        # build the underlying LightGBM classifier\n+        self._clf = LGBMClassifier(\n+            **self.lgb_params,\n+            random_state=self.seed,\n+            n_jobs=1,\n+            scale_pos_weight=scale_pos_weight,\n+        )\n+        self._clf.fit(X, y, **fit_params)\n+        return self\n+\n+    def predict(self, X: pd.DataFrame, **predict_params: Any) -> np.ndarray:\n+        return self._clf.predict(X, **predict_params)\n+\n+    def predict_proba(self, X: pd.DataFrame, **predict_params: Any) -> np.ndarray:\n+        return self._clf.predict_proba(X, **predict_params)\n+\n+    # The following methods make the wrapper fully compatible with sklearn's\n+    # get_params / set_params utilities.\n+    def get_params(self, deep: bool = True) -> Dict[str, Any]:\n+        params = {\"seed\": self.seed}\n+        params.update(self.lgb_params)\n+        return params\n+\n+    def set_params(self, **params: Any) -> \"LightGBMWrapper\":\n+        if \"seed\" in params:\n+            self.seed = params.pop(\"seed\")\n+        self.lgb_params.update(params)\n+        return self\n+\n+\n+def build_pipeline(task: Dict[str, Any]):\n+    \"\"\"Return an unfitted sklearn Pipeline for the given task.\"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", RobustScaler(), cols[\"numeric\"]),\n-        ],\n+\n+    # Robust scaling for all numeric columns (no categorical columns in this task)\n+    preprocessor = ColumnTransformer(\n+        transformers=[(\"num\", RobustScaler(), cols[\"numeric\"])],\n         remainder=\"drop\",\n     )\n-    model = LogisticRegression(\n-        penalty=\"l2\",\n-        class_weight=\"balanced\",\n-        random_state=task[\"seed\"],\n-        max_iter=1000,\n-    )\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # LightGBM model – hyper‑parameters are kept modest to stay within time limits\n+    lgb_params = {\n+        \"objective\": \"binary\",\n+        \"learning_rate\": 0.1,\n+        \"n_estimators\": 200,\n+        \"max_depth\": -1,          # unlimited depth (default)\n+        \"num_leaves\": 31,\n+        \"min_child_samples\": 20,\n+        \"subsample\": 0.8,\n+        \"colsample_bytree\": 0.8,\n+        # other defaults are fine; scale_pos_weight will be set inside the wrapper\n+    }\n+\n+    model = LightGBMWrapper(seed=task[\"seed\"], **lgb_params)\n+\n+    return Pipeline([(\"pre\", preprocessor), (\"model\", model)])\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 3,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Reduce the C parameter in Logistic Regression from default 1.0 to 0.1 to increase L2 regularization.",
+   "hypothesis": "Reduce the C parameter in Logistic Regression from default 1.0 to 0.1 to increase L2 regularization.",
+   "rationale": "Applying the plan's goal of curbing overfitting on noisy and duplicate data to the current best Logistic Regression model, stronger L2 regularization (lower C) should help prevent the model from over-fitting coefficients to high-variance outlier features.",
+   "plan_idea": 3,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00099, better on 5/10 folds, p = 0.553)",
+   "mean": 0.8040698701354223,
+   "std": 0.0252811230354886,
+   "fold_scores": [
+    0.751977,
+    0.844297,
+    0.812964,
+    0.783669,
+    0.83213,
+    0.799784,
+    0.781392,
+    0.804517,
+    0.816679,
+    0.81329
+   ],
+   "mean_delta": -0.0009924000000000044,
+   "p_value": 0.5529090960614047,
+   "compared_with": "iter1",
+   "best_before": 0.8050622209171637,
+   "code": "\"\"\"L2-regularized Logistic Regression with RobustScaler, balanced class weights, and stronger regularization (C=0.1).\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", RobustScaler(), cols[\"numeric\"]),\n        ],\n        remainder=\"drop\",\n    )\n    model = LogisticRegression(\n        penalty=\"l2\",\n        C=0.1,\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n        max_iter=1000,\n    )\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,3 +1,3 @@\n-\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\n+\"\"\"L2-regularized Logistic Regression with RobustScaler, balanced class weights, and stronger regularization (C=0.1).\"\"\"\n from sklearn.compose import ColumnTransformer\n from sklearn.linear_model import LogisticRegression\n@@ -16,4 +16,5 @@\n     model = LogisticRegression(\n         penalty=\"l2\",\n+        C=0.1,\n         class_weight=\"balanced\",\n         random_state=task[\"seed\"],\n",
+   "provider": "gemini",
+   "model": "gemini-3.5-flash"
+  },
+  {
+   "iteration": 4,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Restrict the feature set for RobustScaler and LogisticRegression to the 12 top-performing univariate AUC features.",
+   "hypothesis": "Restrict the feature set for RobustScaler and LogisticRegression to the 12 top-performing univariate AUC features.",
+   "rationale": "The data profile shows strong collinearity and noisy features among software metrics; focusing logistic regression on the top 12 features (b, t, lOCode, n, e, v, total_Opnd, total_Op, d, loc, uniq_Opnd, uniq_Op) reduces noise and potential overfitting while preserving the strongest signals.",
+   "plan_idea": 4,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.02481, better on 2/10 folds, p = 0.909)",
+   "mean": 0.7802503856110542,
+   "std": 0.033562823567491885,
+   "fold_scores": [
+    0.751138,
+    0.816739,
+    0.765516,
+    0.766295,
+    0.807692,
+    0.793314,
+    0.699676,
+    0.801881,
+    0.800324,
+    0.799928
+   ],
+   "mean_delta": -0.024812000000000035,
+   "p_value": 0.908739796710473,
+   "compared_with": "iter1",
+   "best_before": 0.8050622209171637,
+   "code": "\"\"\"L2-regularized Logistic Regression on top 12 univariate AUC features with RobustScaler and balanced class weights.\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler\n\nTOP_12_FEATURES = [\n    \"b\",\n    \"t\",\n    \"lOCode\",\n    \"n\",\n    \"e\",\n    \"v\",\n    \"total_Opnd\",\n    \"total_Op\",\n    \"d\",\n    \"loc\",\n    \"uniq_Opnd\",\n    \"uniq_Op\",\n]\n\n\ndef build_pipeline(task):\n    pre = ColumnTransformer(\n        [\n            (\"num\", RobustScaler(), TOP_12_FEATURES),\n        ],\n        remainder=\"drop\",\n    )\n    model = LogisticRegression(\n        penalty=\"l2\",\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n        max_iter=1000,\n    )\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,3 +1,4 @@\n-\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\n+\"\"\"L2-regularized Logistic Regression on top 12 univariate AUC features with RobustScaler and balanced class weights.\"\"\"\n+\n from sklearn.compose import ColumnTransformer\n from sklearn.linear_model import LogisticRegression\n@@ -5,10 +6,24 @@\n from sklearn.preprocessing import RobustScaler\n \n+TOP_12_FEATURES = [\n+    \"b\",\n+    \"t\",\n+    \"lOCode\",\n+    \"n\",\n+    \"e\",\n+    \"v\",\n+    \"total_Opnd\",\n+    \"total_Op\",\n+    \"d\",\n+    \"loc\",\n+    \"uniq_Opnd\",\n+    \"uniq_Op\",\n+]\n+\n \n def build_pipeline(task):\n-    cols = task[\"columns\"]\n     pre = ColumnTransformer(\n         [\n-            (\"num\", RobustScaler(), cols[\"numeric\"]),\n+            (\"num\", RobustScaler(), TOP_12_FEATURES),\n         ],\n         remainder=\"drop\",\n",
+   "provider": "gemini",
+   "model": "gemini-3.5-flash"
+  },
+  {
+   "iteration": 5,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Collapse exact duplicate rows in the training fold by taking the target majority vote for each unique feature pattern before fitting Logistic Regression.",
+   "hypothesis": "Collapse exact duplicate rows in the training fold by taking the target majority vote for each unique feature pattern before fitting Logistic Regression.",
+   "rationale": "The dataset contains 492 duplicate rows (38.9%) with several conflicting label groups. Aggregating identical training instances to their majority vote target prevents duplicate rows from over-weighting repeated samples and reduces noise from label conflicts.",
+   "plan_idea": 5,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00783, better on 2/10 folds, p = 0.854)",
+   "mean": 0.7972311382473288,
+   "std": 0.03393621343177325,
+   "fold_scores": [
+    0.739037,
+    0.851845,
+    0.792595,
+    0.780913,
+    0.826231,
+    0.790678,
+    0.751198,
+    0.799964,
+    0.840163,
+    0.799687
+   ],
+   "mean_delta": -0.007831199999999993,
+   "p_value": 0.8535954354221075,
+   "compared_with": "iter1",
+   "best_before": 0.8050622209171637,
+   "code": "\"\"\"L2-regularized Logistic Regression fitted on target-aggregated deduplicated training rows.\"\"\"\nimport numpy as np\nimport pandas as pd\nfrom sklearn.base import BaseEstimator, ClassifierMixin\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import RobustScaler\n\n\nclass DeduplicatedLogisticRegression(BaseEstimator, ClassifierMixin):\n\n    def __init__(self, penalty=\"l2\", class_weight=\"balanced\", random_state=None):\n        self.penalty = penalty\n        self.class_weight = class_weight\n        self.random_state = random_state\n\n    def fit(self, X, y):\n        df_X = pd.DataFrame(X)\n        feat_cols = list(df_X.columns)\n        df_X[\"_target_\"] = np.asarray(y)\n\n        grouped = df_X.groupby(feat_cols, dropna=False)[\"_target_\"].mean()\n        X_dedup = grouped.index.to_frame(index=False).to_numpy()\n        y_dedup = (grouped.values >= 0.5).astype(int)\n\n        self.model_ = LogisticRegression(\n            penalty=self.penalty,\n            class_weight=self.class_weight,\n            random_state=self.random_state,\n            max_iter=1000,\n        )\n        self.model_.fit(X_dedup, y_dedup)\n        self.classes_ = self.model_.classes_\n        return self\n\n    def predict(self, X):\n        return self.model_.predict(X)\n\n    def predict_proba(self, X):\n        return self.model_.predict_proba(X)\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", RobustScaler(), cols[\"numeric\"]),\n        ],\n        remainder=\"drop\",\n    )\n    model = DeduplicatedLogisticRegression(\n        penalty=\"l2\",\n        class_weight=\"balanced\",\n        random_state=task[\"seed\"],\n    )\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,7 +1,43 @@\n-\"\"\"L2-regularized Logistic Regression with RobustScaler and balanced class weights.\"\"\"\n+\"\"\"L2-regularized Logistic Regression fitted on target-aggregated deduplicated training rows.\"\"\"\n+import numpy as np\n+import pandas as pd\n+from sklearn.base import BaseEstimator, ClassifierMixin\n from sklearn.compose import ColumnTransformer\n from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n from sklearn.preprocessing import RobustScaler\n+\n+\n+class DeduplicatedLogisticRegression(BaseEstimator, ClassifierMixin):\n+\n+    def __init__(self, penalty=\"l2\", class_weight=\"balanced\", random_state=None):\n+        self.penalty = penalty\n+        self.class_weight = class_weight\n+        self.random_state = random_state\n+\n+    def fit(self, X, y):\n+        df_X = pd.DataFrame(X)\n+        feat_cols = list(df_X.columns)\n+        df_X[\"_target_\"] = np.asarray(y)\n+\n+        grouped = df_X.groupby(feat_cols, dropna=False)[\"_target_\"].mean()\n+        X_dedup = grouped.index.to_frame(index=False).to_numpy()\n+        y_dedup = (grouped.values >= 0.5).astype(int)\n+\n+        self.model_ = LogisticRegression(\n+            penalty=self.penalty,\n+            class_weight=self.class_weight,\n+            random_state=self.random_state,\n+            max_iter=1000,\n+        )\n+        self.model_.fit(X_dedup, y_dedup)\n+        self.classes_ = self.model_.classes_\n+        return self\n+\n+    def predict(self, X):\n+        return self.model_.predict(X)\n+\n+    def predict_proba(self, X):\n+        return self.model_.predict_proba(X)\n \n \n@@ -14,9 +50,8 @@\n         remainder=\"drop\",\n     )\n-    model = LogisticRegression(\n+    model = DeduplicatedLogisticRegression(\n         penalty=\"l2\",\n         class_weight=\"balanced\",\n         random_state=task[\"seed\"],\n-        max_iter=1000,\n     )\n     return Pipeline([(\"pre\", pre), (\"model\", model)])\n",
+   "provider": "gemini",
+   "model": "gemini-3.5-flash"
+  }
+ ],
+ "llm": {
+  "calls": 6,
+  "cached": 0,
+  "input_tokens": 19720,
+  "output_tokens": 4952,
+  "models": [
+   "gemini:gemini-3.5-flash",
+   "groq:openai/gpt-oss-120b"
+  ],
+  "by_purpose": {
+   "plan": 1,
+   "propose": 5
+  },
+  "errors": 4
+ },
+ "benchmark": {
+  "dataset": "kc1",
+  "run": 0,
+  "seed": 42,
+  "agent_version": 2,
+  "test": 0.798193,
+  "minutes": 17.9,
+  "stop_reason": "patience",
+  "baselines_test": {
+   "dummy": 0.5,
+   "lightgbm": 0.783263,
+   "flaml": 0.836883
+  }
+ },
+ "created": "2026-12-14T08:42:43Z"
+}

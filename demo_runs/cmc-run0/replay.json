@@ -1,0 +1,431 @@
+{
+ "bundle_version": 1,
+ "id": "cmc-run0",
+ "title": "cmc-run0",
+ "run_id": "agent0-20261214-145703",
+ "task": {
+  "type": "multiclass",
+  "target": "Contraceptive_method_used",
+  "metric": "roc_auc_ovr",
+  "higher_better": true,
+  "classes": 3,
+  "cv": "5 folds x 2 repeats",
+  "dev_rows": 883,
+  "holdout_rows": 221,
+  "features": {
+   "numeric": 9,
+   "categorical": 0,
+   "datetime": 0,
+   "text": 0,
+   "id": 1,
+   "constant": 0
+  }
+ },
+ "baselines": [
+  {
+   "label": "dummy",
+   "mean": 0.5,
+   "std": 0.0,
+   "fold_scores": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "label": "lightgbm",
+   "mean": 0.6867166033063095,
+   "std": 0.03184538410592025,
+   "fold_scores": [
+    0.692571,
+    0.663673,
+    0.641275,
+    0.736374,
+    0.693144,
+    0.700241,
+    0.73642,
+    0.670774,
+    0.691512,
+    0.641183
+   ]
+  }
+ ],
+ "start": {
+  "label": "baseline_lightgbm",
+  "mean": 0.6867166033063095,
+  "code": "\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n\nDate, text and ID columns are dropped. Categories are ordinal-encoded inside\nthe pipeline, so unseen or missing categories are handled per fold.\n\"\"\"\nfrom lightgbm import LGBMClassifier, LGBMRegressor\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OrdinalEncoder\n\n\ndef build_pipeline(task):\n    cols = task[\"columns\"]\n    pre = ColumnTransformer(\n        [\n            (\"num\", \"passthrough\", cols[\"numeric\"]),\n            (\n                \"cat\",\n                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n                               encoded_missing_value=-1),\n                cols[\"categorical\"],\n            ),\n        ],\n        remainder=\"drop\",\n    )\n    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n    return Pipeline([(\"pre\", pre), (\"model\", model)])\n"
+ },
+ "final": {
+  "label": "iter2",
+  "mean": 0.7294055956172482,
+  "std": 0.023623638902983028,
+  "fold_scores": [
+   0.73626,
+   0.719605,
+   0.695895,
+   0.768922,
+   0.711261,
+   0.712284,
+   0.771413,
+   0.732875,
+   0.734306,
+   0.711235
+  ],
+  "code": "\"\"\"Logistic Regression with pairwise interaction features.\n\nAll numeric columns are passed through, categorical columns (if any) are\none‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\ncreates interaction terms. A multinomial LogisticRegression with L2\nregularisation (solver='saga') is trained on the resulting dense matrix.\n\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn pipeline for multiclass classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted estimator that implements fit / predict / predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # ------------------------------------------------------------------\n    # 1. Column‑wise preprocessing\n    # ------------------------------------------------------------------\n    transformers = []\n\n    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n    if cols.get(\"numeric\"):\n        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n\n    # Categorical columns: one‑hot encode, unknown categories are ignored\n    if cols.get(\"categorical\"):\n        transformers.append(\n            (\n                \"cat\",\n                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n                cols[\"categorical\"],\n            )\n        )\n\n    # Build the ColumnTransformer\n    preprocessor = ColumnTransformer(\n        transformers=transformers,\n        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n    )\n\n    # ------------------------------------------------------------------\n    # 2. Interaction features (degree‑2 polynomial)\n    # ------------------------------------------------------------------\n    poly = PolynomialFeatures(degree=2, include_bias=False)\n\n    # ------------------------------------------------------------------\n    # 3. Multinomial Logistic Regression with L2 regularisation\n    # ------------------------------------------------------------------\n    logreg = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,                     # default regularisation strength\n        solver=\"saga\",             # supports multinomial + dense data\n        multi_class=\"multinomial\",\n        max_iter=5000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    # ------------------------------------------------------------------\n    # 4. Assemble the full pipeline\n    # ------------------------------------------------------------------\n    pipeline = Pipeline(\n        [\n            (\"preprocess\", preprocessor),\n            (\"poly\", poly),\n            (\"model\", logreg),\n        ]\n    )\n\n    return pipeline\n"
+ },
+ "holdout": {
+  "score": 0.7294217488578375,
+  "ci95": [
+   0.6763395180609394,
+   0.7820766529269989
+  ],
+  "n_rows": 221,
+  "pipeline_label": "iter2",
+  "gap": -1.6153240589344975e-05
+ },
+ "plan": {
+  "findings": [
+   "The dataset is very small (883 rows) and contains 5 % exact duplicate rows, many of which have conflicting labels, indicating a low label‑noise ceiling and a high risk of over‑fitting.",
+   "All features are numeric but actually represent low‑cardinality categories (e.g., education levels, religion, occupation); treating them as categorical may help the model capture non‑linear effects.",
+   "Single‑feature predictive power is weak (max NMI ≈ 0.07); especially Media_exposure, Wifes_religion and Wifes_now_working? have almost no signal on their own, though they could be useful in interactions.",
+   "Class distribution is moderately imbalanced (42.7 % / 22.7 % / 34.7 %), so class‑weighting or balanced objectives may improve macro‑AUC.",
+   "LightGBM already outperforms a dummy (0.687 ± 0.032), but the CV variance is large; stronger regularisation or simpler models may yield more stable performance."
+  ],
+  "ideas": [
+   "Train a multinomial logistic regression with one‑hot encoded categorical features and L2 regularisation. *Reason*: A linear model is less prone to over‑fit on the tiny data and can capture additive effects that dominate the weak single‑feature signals.",
+   "Augment the logistic regression with pairwise interaction (polynomial degree 2) features, still using L2 regularisation. *Reason*: Interactions may explain the conflicting duplicate rows while keeping the model simple enough for the small sample size.",
+   "Add class‑weighting (inverse frequency) to the LightGBM objective (or use `is_unbalance=True`). *Reason*: Addresses the moderate class imbalance and may improve the macro‑averaged ROC‑AUC on a noisy label set.",
+   "Switch to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical. *Reason*: CatBoost’s ordered boosting handles low‑cardinality categorical variables better than gradient‑boosted trees that treat them as numeric.",
+   "Increase LightGBM regularisation: reduce `num_leaves`, raise `min_data_in_leaf`, and add higher `lambda_l1`/`lambda_l2`. *Reason*: Stronger regularisation curbs over‑fitting given the very limited training rows.",
+   "Perform feature selection by dropping the three lowest‑signal columns (Media_exposure, Wifes_religion, Wifes_now_working?). *Reason*: Removing near‑noise features can simplify the model and reduce variance without losing predictive power.",
+   "Use a GroupKFold (grouped by the duplicate row fingerprint) for CV so that duplicate rows never appear in both train and validation folds. *Reason*: Prevents optimistic CV scores caused by identical rows leaking across folds, giving a more realistic estimate.",
+   "Build a simple stacking ensemble that averages the probability outputs of the tuned LightGBM and the regularised logistic regression. *Reason*: Combines the non‑linear strength of trees with the robustness of a linear model, often boosting macro‑AUC."
+  ],
+  "adjusted": "",
+  "model": "groq:openai/gpt-oss-120b",
+  "followed_in_order": true
+ },
+ "eda": {
+  "findings": [
+   {
+    "severity": "warning",
+    "kind": "duplicates",
+    "message": "44 duplicate feature rows (5.0%); 24 duplicate groups have conflicting targets (label noise ceiling)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "drift",
+    "message": "test rows look like training rows (adversarial AUC 0.49)",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "small_data",
+    "message": "only 883 dev rows: prefer simpler or strongly regularized models; fold scores will be noisy",
+    "columns": []
+   },
+   {
+    "severity": "info",
+    "kind": "weak_features",
+    "message": "features with almost no signal on their own (may still help in interactions): Media_exposure, Wifes_religion, Wifes_now_working%3F",
+    "columns": [
+     "Media_exposure",
+     "Wifes_religion",
+     "Wifes_now_working%3F"
+    ]
+   }
+  ],
+  "signal": [
+   {
+    "column": "Number_of_children_ever_born",
+    "role": "numeric",
+    "score": 0.0676
+   },
+   {
+    "column": "Wifes_age",
+    "role": "numeric",
+    "score": 0.051
+   },
+   {
+    "column": "Wifes_education",
+    "role": "numeric",
+    "score": 0.0473
+   },
+   {
+    "column": "Standard-of-living_index",
+    "role": "numeric",
+    "score": 0.0278
+   },
+   {
+    "column": "Husbands_education",
+    "role": "numeric",
+    "score": 0.026
+   },
+   {
+    "column": "Husbands_occupation",
+    "role": "numeric",
+    "score": 0.0231
+   },
+   {
+    "column": "Media_exposure",
+    "role": "numeric",
+    "score": 0.0111
+   },
+   {
+    "column": "Wifes_religion",
+    "role": "numeric",
+    "score": 0.0109
+   },
+   {
+    "column": "Wifes_now_working%3F",
+    "role": "numeric",
+    "score": 0.0077
+   }
+  ],
+  "signal_name": "normalized mutual information",
+  "drift_auc": 0.4888
+ },
+ "steps": [
+  {
+   "iteration": 1,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the LightGBM model with a multinomial Logistic Regression using one‑hot encoded categorical features and L2 regularisation.",
+   "hypothesis": "Replace the LightGBM model with a multinomial Logistic Regression using one‑hot encoded categorical features and L2 regularisation.",
+   "rationale": "Linear models are less prone to over‑fit on the very small (883‑row) dataset and can capture the dominant additive effects; one‑hot encoding lets the model treat low‑cardinality categorical variables appropriately.",
+   "plan_idea": 1,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "not significant (Δ +0.01293, better on 8/10 folds, p = 0.207; needs p < 0.1); likely noise",
+   "mean": 0.6996453792556478,
+   "std": 0.031045793668931912,
+   "fold_scores": [
+    0.716536,
+    0.677892,
+    0.669306,
+    0.754957,
+    0.666066,
+    0.671622,
+    0.746023,
+    0.677928,
+    0.718623,
+    0.6975
+   ],
+   "mean_delta": 0.012928600000000012,
+   "p_value": 0.20657580472849116,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.6867166033063095,
+   "code": "\"\"\"Experiment 1: Multinomial Logistic Regression with one‑hot encoded categoricals.\n\nAll numeric columns are passed through unchanged (they contain no missing values).\nCategorical columns are one‑hot encoded with `handle_unknown='ignore'` to avoid\nerrors on unseen categories in validation folds.  The classifier uses L2\nregularisation (the default) and the 'lbfgs' solver for multinomial logistic\nregression.  Random state and single‑threaded execution follow the task seed.\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn pipeline for the given task.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain the keys:\n        - \"columns\": dict with lists of column names for each role\n          (numeric, categorical, datetime, text).  Only numeric and\n          categorical are used here; datetime/text are dropped.\n        - \"seed\": int, random seed for reproducible training\n        - \"task_type\": str, either \"classification\" or \"regression\"\n          (here we assume classification).\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        An unfitted estimator that can be .fit(X, y) and .predict_proba(X).\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # Preprocess numeric columns: pass through (no missing values in dev set)\n    numeric_transformer = \"passthrough\"\n\n    # Preprocess categorical columns: one‑hot encode, ignore unknown categories\n    categorical_transformer = OneHotEncoder(\n        handle_unknown=\"ignore\", sparse_output=False, dtype=int\n    )\n\n    preprocessor = ColumnTransformer(\n        transformers=[\n            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n        ],\n        remainder=\"drop\",\n    )\n\n    # Multinomial logistic regression with L2 regularisation\n    model = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,\n        solver=\"lbfgs\",\n        multi_class=\"multinomial\",\n        max_iter=1000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    pipeline = Pipeline([(\"preprocess\", preprocessor), (\"model\", model)])\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,66 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Experiment 1: Multinomial Logistic Regression with one‑hot encoded categoricals.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All numeric columns are passed through unchanged (they contain no missing values).\n+Categorical columns are one‑hot encoded with `handle_unknown='ignore'` to avoid\n+errors on unseen categories in validation folds.  The classifier uses L2\n+regularisation (the default) and the 'lbfgs' solver for multinomial logistic\n+regression.  Random state and single‑threaded execution follow the task seed.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n+\n from sklearn.compose import ColumnTransformer\n+from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import OneHotEncoder\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn pipeline for the given task.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain the keys:\n+        - \"columns\": dict with lists of column names for each role\n+          (numeric, categorical, datetime, text).  Only numeric and\n+          categorical are used here; datetime/text are dropped.\n+        - \"seed\": int, random seed for reproducible training\n+        - \"task_type\": str, either \"classification\" or \"regression\"\n+          (here we assume classification).\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        An unfitted estimator that can be .fit(X, y) and .predict_proba(X).\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n-            (\n-                \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n-                cols[\"categorical\"],\n-            ),\n+\n+    # Preprocess numeric columns: pass through (no missing values in dev set)\n+    numeric_transformer = \"passthrough\"\n+\n+    # Preprocess categorical columns: one‑hot encode, ignore unknown categories\n+    categorical_transformer = OneHotEncoder(\n+        handle_unknown=\"ignore\", sparse_output=False, dtype=int\n+    )\n+\n+    preprocessor = ColumnTransformer(\n+        transformers=[\n+            (\"num\", numeric_transformer, cols.get(\"numeric\", [])),\n+            (\"cat\", categorical_transformer, cols.get(\"categorical\", [])),\n         ],\n         remainder=\"drop\",\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # Multinomial logistic regression with L2 regularisation\n+    model = LogisticRegression(\n+        penalty=\"l2\",\n+        C=1.0,\n+        solver=\"lbfgs\",\n+        multi_class=\"multinomial\",\n+        max_iter=1000,\n+        random_state=task[\"seed\"],\n+        n_jobs=1,\n+    )\n+\n+    pipeline = Pipeline([(\"preprocess\", preprocessor), (\"model\", model)])\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 2,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Replace the LightGBM model with a multinomial logistic regression that includes all pairwise interaction (degree‑2 polynomial) features.",
+   "hypothesis": "Replace the LightGBM model with a multinomial logistic regression that includes all pairwise interaction (degree‑2 polynomial) features.",
+   "rationale": "Linear models are less prone to over‑fit on the tiny dataset, and adding interaction terms can capture the conflicting duplicate rows that simple additive effects miss, potentially improving macro‑AUC.",
+   "plan_idea": 2,
+   "status": "ok",
+   "decision": "keep",
+   "reason": "significant improvement (Δ +0.04269, better on 10/10 folds, p = 0.002)",
+   "mean": 0.7294055956172482,
+   "std": 0.023623638902983028,
+   "fold_scores": [
+    0.73626,
+    0.719605,
+    0.695895,
+    0.768922,
+    0.711261,
+    0.712284,
+    0.771413,
+    0.732875,
+    0.734306,
+    0.711235
+   ],
+   "mean_delta": 0.04268890000000003,
+   "p_value": 0.001931231868805566,
+   "compared_with": "baseline_lightgbm",
+   "best_before": 0.6867166033063095,
+   "code": "\"\"\"Logistic Regression with pairwise interaction features.\n\nAll numeric columns are passed through, categorical columns (if any) are\none‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\ncreates interaction terms. A multinomial LogisticRegression with L2\nregularisation (solver='saga') is trained on the resulting dense matrix.\n\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn pipeline for multiclass classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted estimator that implements fit / predict / predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # ------------------------------------------------------------------\n    # 1. Column‑wise preprocessing\n    # ------------------------------------------------------------------\n    transformers = []\n\n    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n    if cols.get(\"numeric\"):\n        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n\n    # Categorical columns: one‑hot encode, unknown categories are ignored\n    if cols.get(\"categorical\"):\n        transformers.append(\n            (\n                \"cat\",\n                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n                cols[\"categorical\"],\n            )\n        )\n\n    # Build the ColumnTransformer\n    preprocessor = ColumnTransformer(\n        transformers=transformers,\n        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n    )\n\n    # ------------------------------------------------------------------\n    # 2. Interaction features (degree‑2 polynomial)\n    # ------------------------------------------------------------------\n    poly = PolynomialFeatures(degree=2, include_bias=False)\n\n    # ------------------------------------------------------------------\n    # 3. Multinomial Logistic Regression with L2 regularisation\n    # ------------------------------------------------------------------\n    logreg = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,                     # default regularisation strength\n        solver=\"saga\",             # supports multinomial + dense data\n        multi_class=\"multinomial\",\n        max_iter=5000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    # ------------------------------------------------------------------\n    # 4. Assemble the full pipeline\n    # ------------------------------------------------------------------\n    pipeline = Pipeline(\n        [\n            (\"preprocess\", preprocessor),\n            (\"poly\", poly),\n            (\"model\", logreg),\n        ]\n    )\n\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,28 +1,87 @@\n-\"\"\"Baseline 1: default LightGBM on numeric + categorical columns.\n+\"\"\"Logistic Regression with pairwise interaction features.\n \n-Date, text and ID columns are dropped. Categories are ordinal-encoded inside\n-the pipeline, so unseen or missing categories are handled per fold.\n+All numeric columns are passed through, categorical columns (if any) are\n+one‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\n+creates interaction terms. A multinomial LogisticRegression with L2\n+regularisation (solver='saga') is trained on the resulting dense matrix.\n \"\"\"\n-from lightgbm import LGBMClassifier, LGBMRegressor\n from sklearn.compose import ColumnTransformer\n+from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OrdinalEncoder\n+from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n \n \n def build_pipeline(task):\n+    \"\"\"\n+    Build an unfitted scikit‑learn pipeline for multiclass classification.\n+\n+    Parameters\n+    ----------\n+    task : dict\n+        Must contain:\n+        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n+        - \"seed\": int, random state for reproducibility\n+        - \"task_type\": str, expected to be \"classification\"\n+\n+    Returns\n+    -------\n+    sklearn.pipeline.Pipeline\n+        Unfitted estimator that implements fit / predict / predict_proba.\n+    \"\"\"\n     cols = task[\"columns\"]\n-    pre = ColumnTransformer(\n-        [\n-            (\"num\", \"passthrough\", cols[\"numeric\"]),\n+\n+    # ------------------------------------------------------------------\n+    # 1. Column‑wise preprocessing\n+    # ------------------------------------------------------------------\n+    transformers = []\n+\n+    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n+    if cols.get(\"numeric\"):\n+        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n+\n+    # Categorical columns: one‑hot encode, unknown categories are ignored\n+    if cols.get(\"categorical\"):\n+        transformers.append(\n             (\n                 \"cat\",\n-                OrdinalEncoder(handle_unknown=\"use_encoded_value\", unknown_value=-1,\n-                               encoded_missing_value=-1),\n+                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n                 cols[\"categorical\"],\n-            ),\n-        ],\n-        remainder=\"drop\",\n+            )\n+        )\n+\n+    # Build the ColumnTransformer\n+    preprocessor = ColumnTransformer(\n+        transformers=transformers,\n+        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n     )\n-    params = dict(random_state=task[\"seed\"], verbose=-1, n_jobs=1)\n-    model = LGBMRegressor(**params) if task[\"task_type\"] == \"regression\" else LGBMClassifier(**params)\n-    return Pipeline([(\"pre\", pre), (\"model\", model)])\n+\n+    # ------------------------------------------------------------------\n+    # 2. Interaction features (degree‑2 polynomial)\n+    # ------------------------------------------------------------------\n+    poly = PolynomialFeatures(degree=2, include_bias=False)\n+\n+    # ------------------------------------------------------------------\n+    # 3. Multinomial Logistic Regression with L2 regularisation\n+    # ------------------------------------------------------------------\n+    logreg = LogisticRegression(\n+        penalty=\"l2\",\n+        C=1.0,                     # default regularisation strength\n+        solver=\"saga\",             # supports multinomial + dense data\n+        multi_class=\"multinomial\",\n+        max_iter=5000,\n+        random_state=task[\"seed\"],\n+        n_jobs=1,\n+    )\n+\n+    # ------------------------------------------------------------------\n+    # 4. Assemble the full pipeline\n+    # ------------------------------------------------------------------\n+    pipeline = Pipeline(\n+        [\n+            (\"preprocess\", preprocessor),\n+            (\"poly\", poly),\n+            (\"model\", logreg),\n+        ]\n+    )\n+\n+    return pipeline\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 3,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Adding inverse‑frequency class weighting to the multinomial logistic regression will improve macro‑averaged ROC‑AUC by compensating for the moderate class imbalance.",
+   "hypothesis": "Adding inverse‑frequency class weighting to the multinomial logistic regression will improve macro‑averaged ROC‑AUC by compensating for the moderate class imbalance.",
+   "rationale": "Logistic regression can incorporate `class_weight='balanced'`, which scales the loss for each class inversely to its frequency; this often yields better discrimination for minority classes in small, noisy datasets.",
+   "plan_idea": 3,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00045, better on 5/10 folds, p = 0.587)",
+   "mean": 0.7289586593195507,
+   "std": 0.023829404418421796,
+   "fold_scores": [
+    0.734268,
+    0.71565,
+    0.696055,
+    0.768298,
+    0.715112,
+    0.714326,
+    0.774959,
+    0.725794,
+    0.733266,
+    0.711858
+   ],
+   "mean_delta": -0.0004470000000000196,
+   "p_value": 0.5866143791642393,
+   "compared_with": "iter2",
+   "best_before": 0.7294055956172482,
+   "code": "\"\"\"Logistic Regression with pairwise interaction features and balanced class weighting.\n\nAll numeric columns are passed through, categorical columns (if any) are\none‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\ncreates interaction terms. A multinomial LogisticRegression with L2\nregularisation (solver='saga') and `class_weight='balanced'` is trained on the\nresulting dense matrix.\n\"\"\"\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn pipeline for multiclass classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted estimator that implements fit / predict / predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # ------------------------------------------------------------------\n    # 1. Column‑wise preprocessing\n    # ------------------------------------------------------------------\n    transformers = []\n\n    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n    if cols.get(\"numeric\"):\n        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n\n    # Categorical columns: one‑hot encode, unknown categories are ignored\n    if cols.get(\"categorical\"):\n        transformers.append(\n            (\n                \"cat\",\n                OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False),\n                cols[\"categorical\"],\n            )\n        )\n\n    # Build the ColumnTransformer\n    preprocessor = ColumnTransformer(\n        transformers=transformers,\n        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n    )\n\n    # ------------------------------------------------------------------\n    # 2. Interaction features (degree‑2 polynomial)\n    # ------------------------------------------------------------------\n    poly = PolynomialFeatures(degree=2, include_bias=False)\n\n    # ------------------------------------------------------------------\n    # 3. Multinomial Logistic Regression with L2 regularisation and balanced class weights\n    # ------------------------------------------------------------------\n    logreg = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,                     # default regularisation strength\n        solver=\"saga\",             # supports multinomial + dense data\n        multi_class=\"multinomial\",\n        max_iter=5000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n        class_weight=\"balanced\",   # inverse‑frequency weighting\n    )\n\n    # ------------------------------------------------------------------\n    # 4. Assemble the full pipeline\n    # ------------------------------------------------------------------\n    pipeline = Pipeline(\n        [\n            (\"preprocess\", preprocessor),\n            (\"poly\", poly),\n            (\"model\", logreg),\n        ]\n    )\n\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,8 +1,9 @@\n-\"\"\"Logistic Regression with pairwise interaction features.\n+\"\"\"Logistic Regression with pairwise interaction features and balanced class weighting.\n \n All numeric columns are passed through, categorical columns (if any) are\n one‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\n creates interaction terms. A multinomial LogisticRegression with L2\n-regularisation (solver='saga') is trained on the resulting dense matrix.\n+regularisation (solver='saga') and `class_weight='balanced'` is trained on the\n+resulting dense matrix.\n \"\"\"\n from sklearn.compose import ColumnTransformer\n@@ -45,5 +46,5 @@\n             (\n                 \"cat\",\n-                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n+                OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False),\n                 cols[\"categorical\"],\n             )\n@@ -62,5 +63,5 @@\n \n     # ------------------------------------------------------------------\n-    # 3. Multinomial Logistic Regression with L2 regularisation\n+    # 3. Multinomial Logistic Regression with L2 regularisation and balanced class weights\n     # ------------------------------------------------------------------\n     logreg = LogisticRegression(\n@@ -72,4 +73,5 @@\n         random_state=task[\"seed\"],\n         n_jobs=1,\n+        class_weight=\"balanced\",   # inverse‑frequency weighting\n     )\n \n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 4,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Switch the model to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical.",
+   "hypothesis": "Switch the model to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical.",
+   "rationale": "CatBoost’s ordered boosting natively processes low‑cardinality categorical variables, which should capture their interactions more effectively than treating them as numeric, potentially raising the macro‑AUC.",
+   "plan_idea": 4,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.02374, better on 1/10 folds, p = 0.949)",
+   "mean": 0.7056681436147298,
+   "std": 0.02752219597777655,
+   "fold_scores": [
+    0.706748,
+    0.659747,
+    0.687661,
+    0.744078,
+    0.69887,
+    0.735862,
+    0.742341,
+    0.708626,
+    0.703825,
+    0.668923
+   ],
+   "mean_delta": -0.023737500000000012,
+   "p_value": 0.949081469850896,
+   "compared_with": "iter2",
+   "best_before": 0.7294055956172482,
+   "code": "\"\"\"CatBoost model with explicit categorical feature handling.\n\nAll columns are passed through unchanged; the low‑cardinality columns\n`Wifes_education`, `Husbands_education`, `Wifes_religion`,\n`Husbands_occupation` and `Standard-of-living_index` are declared as\ncategorical so CatBoost can apply its ordered boosting on them.\n\"\"\"\nfrom catboost import CatBoostClassifier\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.base import BaseEstimator, TransformerMixin\n\n\nclass PassThroughTransformer(BaseEstimator, TransformerMixin):\n    \"\"\"Identity transformer that simply returns the input DataFrame.\n\n    This is used so that the returned object is a scikit‑learn Pipeline,\n    keeping the same interface as previous experiments.\n    \"\"\"\n\n    def fit(self, X, y=None):\n        return self\n\n    def transform(self, X):\n        return X\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn compatible pipeline for multiclass\n    classification using CatBoost.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted estimator implementing fit / predict / predict_proba.\n    \"\"\"\n    # Columns that should be treated as categorical for CatBoost.\n    # According to the experiment description we treat the education,\n    # religion, occupation and standard‑of‑living columns as categorical.\n    cat_cols = [\n        \"Wifes_education\",\n        \"Husbands_education\",\n        \"Wifes_religion\",\n        \"Husbands_occupation\",\n        \"Standard-of-living_index\",\n    ]\n\n    # Build the CatBoost classifier.\n    catboost_model = CatBoostClassifier(\n        loss_function=\"MultiClass\",\n        eval_metric=\"AUC\",\n        random_state=task[\"seed\"],\n        thread_count=1,\n        verbose=False,\n        allow_writing_files=False,\n        cat_features=cat_cols,\n    )\n\n    # Assemble a pipeline that first passes the DataFrame unchanged,\n    # then fits the CatBoost model.\n    pipeline = Pipeline(\n        [\n            (\"passthrough\", PassThroughTransformer()),\n            (\"model\", catboost_model),\n        ]\n    )\n\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,18 +1,32 @@\n-\"\"\"Logistic Regression with pairwise interaction features.\n+\"\"\"CatBoost model with explicit categorical feature handling.\n \n-All numeric columns are passed through, categorical columns (if any) are\n-one‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\n-creates interaction terms. A multinomial LogisticRegression with L2\n-regularisation (solver='saga') is trained on the resulting dense matrix.\n+All columns are passed through unchanged; the low‑cardinality columns\n+`Wifes_education`, `Husbands_education`, `Wifes_religion`,\n+`Husbands_occupation` and `Standard-of-living_index` are declared as\n+categorical so CatBoost can apply its ordered boosting on them.\n \"\"\"\n-from sklearn.compose import ColumnTransformer\n-from sklearn.linear_model import LogisticRegression\n+from catboost import CatBoostClassifier\n from sklearn.pipeline import Pipeline\n-from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n+from sklearn.base import BaseEstimator, TransformerMixin\n+\n+\n+class PassThroughTransformer(BaseEstimator, TransformerMixin):\n+    \"\"\"Identity transformer that simply returns the input DataFrame.\n+\n+    This is used so that the returned object is a scikit‑learn Pipeline,\n+    keeping the same interface as previous experiments.\n+    \"\"\"\n+\n+    def fit(self, X, y=None):\n+        return self\n+\n+    def transform(self, X):\n+        return X\n \n \n def build_pipeline(task):\n     \"\"\"\n-    Build an unfitted scikit‑learn pipeline for multiclass classification.\n+    Build an unfitted scikit‑learn compatible pipeline for multiclass\n+    classification using CatBoost.\n \n     Parameters\n@@ -27,59 +41,34 @@\n     -------\n     sklearn.pipeline.Pipeline\n-        Unfitted estimator that implements fit / predict / predict_proba.\n+        Unfitted estimator implementing fit / predict / predict_proba.\n     \"\"\"\n-    cols = task[\"columns\"]\n+    # Columns that should be treated as categorical for CatBoost.\n+    # According to the experiment description we treat the education,\n+    # religion, occupation and standard‑of‑living columns as categorical.\n+    cat_cols = [\n+        \"Wifes_education\",\n+        \"Husbands_education\",\n+        \"Wifes_religion\",\n+        \"Husbands_occupation\",\n+        \"Standard-of-living_index\",\n+    ]\n \n-    # ------------------------------------------------------------------\n-    # 1. Column‑wise preprocessing\n-    # ------------------------------------------------------------------\n-    transformers = []\n-\n-    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n-    if cols.get(\"numeric\"):\n-        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n-\n-    # Categorical columns: one‑hot encode, unknown categories are ignored\n-    if cols.get(\"categorical\"):\n-        transformers.append(\n-            (\n-                \"cat\",\n-                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n-                cols[\"categorical\"],\n-            )\n-        )\n-\n-    # Build the ColumnTransformer\n-    preprocessor = ColumnTransformer(\n-        transformers=transformers,\n-        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n+    # Build the CatBoost classifier.\n+    catboost_model = CatBoostClassifier(\n+        loss_function=\"MultiClass\",\n+        eval_metric=\"AUC\",\n+        random_state=task[\"seed\"],\n+        thread_count=1,\n+        verbose=False,\n+        allow_writing_files=False,\n+        cat_features=cat_cols,\n     )\n \n-    # ------------------------------------------------------------------\n-    # 2. Interaction features (degree‑2 polynomial)\n-    # ------------------------------------------------------------------\n-    poly = PolynomialFeatures(degree=2, include_bias=False)\n-\n-    # ------------------------------------------------------------------\n-    # 3. Multinomial Logistic Regression with L2 regularisation\n-    # ------------------------------------------------------------------\n-    logreg = LogisticRegression(\n-        penalty=\"l2\",\n-        C=1.0,                     # default regularisation strength\n-        solver=\"saga\",             # supports multinomial + dense data\n-        multi_class=\"multinomial\",\n-        max_iter=5000,\n-        random_state=task[\"seed\"],\n-        n_jobs=1,\n-    )\n-\n-    # ------------------------------------------------------------------\n-    # 4. Assemble the full pipeline\n-    # ------------------------------------------------------------------\n+    # Assemble a pipeline that first passes the DataFrame unchanged,\n+    # then fits the CatBoost model.\n     pipeline = Pipeline(\n         [\n-            (\"preprocess\", preprocessor),\n-            (\"poly\", poly),\n-            (\"model\", logreg),\n+            (\"passthrough\", PassThroughTransformer()),\n+            (\"model\", catboost_model),\n         ]\n     )\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 5,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Decrease the logistic‑regression regularisation strength (set C=0.1) to add stronger L2 regularisation, which should curb over‑fitting on the tiny, noisy dataset.",
+   "hypothesis": "Decrease the logistic‑regression regularisation strength (set C=0.1) to add stronger L2 regularisation, which should curb over‑fitting on the tiny, noisy dataset.",
+   "rationale": "The current best model is a multinomial logistic regression with pairwise interaction features; with only 883 rows it can still over‑fit. Strengthening L2 regularisation (smaller C) is the direct analogue of increasing regularisation in tree models and is expected to improve the macro‑averaged ROC‑AUC.",
+   "plan_idea": 5,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "no improvement (Δ -0.00000, better on 5/10 folds, p = 0.507)",
+   "mean": 0.7294032249235144,
+   "std": 0.023583035366915858,
+   "fold_scores": [
+    0.736584,
+    0.71986,
+    0.695939,
+    0.768674,
+    0.710803,
+    0.712492,
+    0.771335,
+    0.732892,
+    0.734245,
+    0.711208
+   ],
+   "mean_delta": -2.4000000000246045e-06,
+   "p_value": 0.5066967542205827,
+   "compared_with": "iter2",
+   "best_before": 0.7294055956172482,
+   "code": "\"\"\"Logistic Regression with pairwise interaction features and stronger L2 regularisation.\n\nAll numeric columns are passed through, categorical columns (if any) are\none‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\ncreates interaction terms. A multinomial LogisticRegression with a reduced\nC (stronger L2 regularisation) is trained on the resulting dense matrix.\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n\n\ndef build_pipeline(task):\n    \"\"\"\n    Build an unfitted scikit‑learn pipeline for multiclass classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted estimator that implements fit / predict / predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # ------------------------------------------------------------------\n    # 1. Column‑wise preprocessing\n    # ------------------------------------------------------------------\n    transformers = []\n\n    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n    if cols.get(\"numeric\"):\n        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n\n    # Categorical columns: one‑hot encode, unknown categories are ignored\n    if cols.get(\"categorical\"):\n        transformers.append(\n            (\n                \"cat\",\n                OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False),\n                cols[\"categorical\"],\n            )\n        )\n\n    # Build the ColumnTransformer\n    preprocessor = ColumnTransformer(\n        transformers=transformers,\n        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n    )\n\n    # ------------------------------------------------------------------\n    # 2. Interaction features (degree‑2 polynomial)\n    # ------------------------------------------------------------------\n    poly = PolynomialFeatures(degree=2, include_bias=False)\n\n    # ------------------------------------------------------------------\n    # 3. Multinomial Logistic Regression with stronger L2 regularisation\n    # ------------------------------------------------------------------\n    logreg = LogisticRegression(\n        penalty=\"l2\",\n        C=0.1,                     # stronger regularisation than default C=1.0\n        solver=\"saga\",             # supports multinomial + dense data\n        multi_class=\"multinomial\",\n        max_iter=5000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    # ------------------------------------------------------------------\n    # 4. Assemble the full pipeline\n    # ------------------------------------------------------------------\n    pipeline = Pipeline(\n        [\n            (\"preprocess\", preprocessor),\n            (\"poly\", poly),\n            (\"model\", logreg),\n        ]\n    )\n\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,9 +1,10 @@\n-\"\"\"Logistic Regression with pairwise interaction features.\n+\"\"\"Logistic Regression with pairwise interaction features and stronger L2 regularisation.\n \n All numeric columns are passed through, categorical columns (if any) are\n one‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\n-creates interaction terms. A multinomial LogisticRegression with L2\n-regularisation (solver='saga') is trained on the resulting dense matrix.\n+creates interaction terms. A multinomial LogisticRegression with a reduced\n+C (stronger L2 regularisation) is trained on the resulting dense matrix.\n \"\"\"\n+\n from sklearn.compose import ColumnTransformer\n from sklearn.linear_model import LogisticRegression\n@@ -45,5 +46,5 @@\n             (\n                 \"cat\",\n-                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n+                OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False),\n                 cols[\"categorical\"],\n             )\n@@ -62,9 +63,9 @@\n \n     # ------------------------------------------------------------------\n-    # 3. Multinomial Logistic Regression with L2 regularisation\n+    # 3. Multinomial Logistic Regression with stronger L2 regularisation\n     # ------------------------------------------------------------------\n     logreg = LogisticRegression(\n         penalty=\"l2\",\n-        C=1.0,                     # default regularisation strength\n+        C=0.1,                     # stronger regularisation than default C=1.0\n         solver=\"saga\",             # supports multinomial + dense data\n         multi_class=\"multinomial\",\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "iteration": 6,
+   "attempt": 0,
+   "kind": "propose",
+   "idea": "Dropping the three lowest‑signal numeric features (Media_exposure, Wifes_religion, Wifes_now_working%3F) will reduce noise and improve the logistic‑regression‑with‑interactions model’s macro‑AUC.",
+   "hypothesis": "Dropping the three lowest‑signal numeric features (Media_exposure, Wifes_religion, Wifes_now_working%3F) will reduce noise and improve the logistic‑regression‑with‑interactions model’s macro‑AUC.",
+   "rationale": "These columns have the smallest individual mutual information with the target; removing them should lower variance without sacrificing predictive information, especially on a tiny, noisy dataset.",
+   "plan_idea": 6,
+   "status": "ok",
+   "decision": "revert",
+   "reason": "not significant (Δ +0.00341, better on 8/10 folds, p = 0.116; needs p < 0.1); likely noise",
+   "mean": 0.7328135094540909,
+   "std": 0.024226161698977712,
+   "fold_scores": [
+    0.733405,
+    0.730066,
+    0.70474,
+    0.772545,
+    0.708944,
+    0.71332,
+    0.779414,
+    0.734575,
+    0.737072,
+    0.714055
+   ],
+   "mean_delta": 0.003407999999999978,
+   "p_value": 0.11595925036793422,
+   "compared_with": "iter2",
+   "best_before": 0.7294055956172482,
+   "code": "\"\"\"Logistic Regression with pairwise interaction features, after dropping the three lowest‑signal numeric columns.\n\nNumeric columns are filtered to exclude Media_exposure, Wifes_religion, and\nWifes_now_working%3F. The remaining numeric columns are passed through,\ncategorical columns (if any) are one‑hot encoded, then PolynomialFeatures\n(degree=2, no bias) creates interaction terms. A multinomial LogisticRegression\nwith L2 regularisation (solver='saga') is trained on the resulting dense matrix.\n\"\"\"\n\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\nfrom typing import List, Dict\n\n\ndef _filter_low_signal_numeric(cols: List[str]) -> List[str]:\n    \"\"\"Return numeric column list with the three lowest‑signal features removed.\"\"\"\n    low_signal = {\"Media_exposure\", \"Wifes_religion\", \"Wifes_now_working%3F\"}\n    return [c for c in cols if c not in low_signal]\n\n\ndef build_pipeline(task: Dict) -> Pipeline:\n    \"\"\"\n    Build an unfitted scikit‑learn pipeline for multiclass classification.\n\n    Parameters\n    ----------\n    task : dict\n        Must contain:\n        - \"columns\": dict with keys \"numeric\", \"categorical\", \"datetime\", \"text\"\n        - \"seed\": int, random state for reproducibility\n        - \"task_type\": str, expected to be \"classification\"\n\n    Returns\n    -------\n    sklearn.pipeline.Pipeline\n        Unfitted estimator that implements fit / predict / predict_proba.\n    \"\"\"\n    cols = task[\"columns\"]\n\n    # ------------------------------------------------------------------\n    # 1. Column‑wise preprocessing\n    # ------------------------------------------------------------------\n    transformers = []\n\n    # Numeric columns: keep as‑is, but drop the three low‑signal features.\n    if cols.get(\"numeric\"):\n        numeric_filtered = _filter_low_signal_numeric(cols[\"numeric\"])\n        transformers.append((\"num\", \"passthrough\", numeric_filtered))\n\n    # Categorical columns: one‑hot encode (if any exist).\n    if cols.get(\"categorical\"):\n        transformers.append(\n            (\n                \"cat\",\n                OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False),\n                cols[\"categorical\"],\n            )\n        )\n\n    # Build the ColumnTransformer\n    preprocessor = ColumnTransformer(\n        transformers=transformers,\n        remainder=\"drop\",  # drop any columns not listed (e.g., datetime, text)\n    )\n\n    # ------------------------------------------------------------------\n    # 2. Interaction features (degree‑2 polynomial)\n    # ------------------------------------------------------------------\n    poly = PolynomialFeatures(degree=2, include_bias=False)\n\n    # ------------------------------------------------------------------\n    # 3. Multinomial Logistic Regression with L2 regularisation\n    # ------------------------------------------------------------------\n    logreg = LogisticRegression(\n        penalty=\"l2\",\n        C=1.0,                     # default regularisation strength\n        solver=\"saga\",             # supports multinomial + dense data\n        multi_class=\"multinomial\",\n        max_iter=5000,\n        random_state=task[\"seed\"],\n        n_jobs=1,\n    )\n\n    # ------------------------------------------------------------------\n    # 4. Assemble the full pipeline\n    # ------------------------------------------------------------------\n    pipeline = Pipeline(\n        [\n            (\"preprocess\", preprocessor),\n            (\"poly\", poly),\n            (\"model\", logreg),\n        ]\n    )\n\n    return pipeline\n",
+   "diff": "--- current_best.py\n+++ candidate.py\n@@ -1,16 +1,25 @@\n-\"\"\"Logistic Regression with pairwise interaction features.\n+\"\"\"Logistic Regression with pairwise interaction features, after dropping the three lowest‑signal numeric columns.\n \n-All numeric columns are passed through, categorical columns (if any) are\n-one‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)\n-creates interaction terms. A multinomial LogisticRegression with L2\n-regularisation (solver='saga') is trained on the resulting dense matrix.\n+Numeric columns are filtered to exclude Media_exposure, Wifes_religion, and\n+Wifes_now_working%3F. The remaining numeric columns are passed through,\n+categorical columns (if any) are one‑hot encoded, then PolynomialFeatures\n+(degree=2, no bias) creates interaction terms. A multinomial LogisticRegression\n+with L2 regularisation (solver='saga') is trained on the resulting dense matrix.\n \"\"\"\n+\n from sklearn.compose import ColumnTransformer\n from sklearn.linear_model import LogisticRegression\n from sklearn.pipeline import Pipeline\n from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures\n+from typing import List, Dict\n \n \n-def build_pipeline(task):\n+def _filter_low_signal_numeric(cols: List[str]) -> List[str]:\n+    \"\"\"Return numeric column list with the three lowest‑signal features removed.\"\"\"\n+    low_signal = {\"Media_exposure\", \"Wifes_religion\", \"Wifes_now_working%3F\"}\n+    return [c for c in cols if c not in low_signal]\n+\n+\n+def build_pipeline(task: Dict) -> Pipeline:\n     \"\"\"\n     Build an unfitted scikit‑learn pipeline for multiclass classification.\n@@ -36,14 +45,15 @@\n     transformers = []\n \n-    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)\n+    # Numeric columns: keep as‑is, but drop the three low‑signal features.\n     if cols.get(\"numeric\"):\n-        transformers.append((\"num\", \"passthrough\", cols[\"numeric\"]))\n+        numeric_filtered = _filter_low_signal_numeric(cols[\"numeric\"])\n+        transformers.append((\"num\", \"passthrough\", numeric_filtered))\n \n-    # Categorical columns: one‑hot encode, unknown categories are ignored\n+    # Categorical columns: one‑hot encode (if any exist).\n     if cols.get(\"categorical\"):\n         transformers.append(\n             (\n                 \"cat\",\n-                OneHotEncoder(handle_unknown=\"ignore\", sparse=False),\n+                OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False),\n                 cols[\"categorical\"],\n             )\n",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  }
+ ],
+ "llm": {
+  "calls": 7,
+  "cached": 0,
+  "input_tokens": 18644,
+  "output_tokens": 7719,
+  "models": [
+   "groq:openai/gpt-oss-120b"
+  ],
+  "by_purpose": {
+   "plan": 1,
+   "propose": 6
+  },
+  "errors": 0
+ },
+ "benchmark": {
+  "dataset": "cmc",
+  "run": 0,
+  "seed": 42,
+  "agent_version": 2,
+  "test": 0.742903,
+  "minutes": 3.8,
+  "stop_reason": "patience",
+  "baselines_test": {
+   "dummy": 0.5,
+   "lightgbm": 0.710589,
+   "flaml": 0.752335
+  }
+ },
+ "created": "2026-12-14T07:57:03Z"
+}

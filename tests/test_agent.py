@@ -270,3 +270,19 @@ def test_follow_plan_can_be_switched_off(tmp_path, local):
     backend = ScriptedBackend([PLAN_REPLY, reply("Majority.", NO_BETTER)])
     _agent(store, local, backend, plan=True, follow_plan=False, patience=1).run()
     assert backend.calls[1][1]["content"].endswith("Propose the next experiment.")
+
+
+def test_token_counts_and_budget_are_per_run_with_a_shared_client(tmp_path, local):
+    backend = ScriptedBackend([reply(f"Idea {i}.", NO_BETTER + f"#{i}\n") for i in range(4)])
+    llm = LLMClient(CHAIN, backends={"mistral": backend}, sleep=lambda s: None)
+    cfg = AgentConfig(max_evals=10, patience=2, plan=False)
+    runs = []
+    for k in range(2):
+        store = _store_with_dummy_best(tmp_path / f"r{k}", local)
+        runs.append(Agent(store, llm, local, cfg, log=lambda m: None, allow_unsafe_local=True).run())
+    assert [r.llm_live_calls for r in runs] == [2, 2] and [r.llm_tokens for r in runs] == [300, 300]
+    # a budget that one run fits in must not stop the second run
+    store = _store_with_dummy_best(tmp_path / "r2", local)
+    backend.replies += [reply("More.", NO_BETTER + "#x\n"), reply("More 2.", NO_BETTER + "#y\n")]
+    tight = AgentConfig(max_evals=10, patience=2, plan=False, max_tokens=350)
+    assert Agent(store, llm, local, tight, log=lambda m: None, allow_unsafe_local=True).run().stop_reason == "patience"

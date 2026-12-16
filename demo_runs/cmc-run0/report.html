@@ -1,0 +1,146 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Analysis Agent report: Contraceptive_method_used</title><style>
+:root{color-scheme:light;--bg:#ffffff;--panel:#f7f7f5;--text:#191919;--muted:#666666;--line:#e3e3e0;
+--s1:#257de0;--neutral:#9c9c9c;--crit:#dc3c3d;--warn:#b07800;--good:#0a8a1f;--code:#f2f2ef}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--panel:#222222;--text:#efefef;
+--muted:#9c9c9c;--line:#383838;--s1:#338ced;--neutral:#7a7a7a;--crit:#eb6263;--warn:#fbb315;--good:#0aac23;
+--code:#262626}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
+font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}h3{font-size:15px;margin:20px 0 8px}
+.sub{color:var(--muted);margin:0 0 20px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--panel);border-radius:10px;padding:14px 16px}.tile .k{color:var(--muted);font-size:13px}
+.tile .v{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.tile .d{color:var(--muted);font-size:13px}
+.note{color:var(--muted);font-size:13px}.summary{background:var(--panel);border-radius:10px;padding:14px 16px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}td.hyp{width:44%}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:9px;border:1px solid currentColor;white-space:nowrap}
+.critical{color:var(--crit)}.warning{color:var(--warn)}.info{color:var(--muted)}.keep{color:var(--good)}
+.revert{color:var(--muted)}.failed,.rejected{color:var(--crit)}
+ul{padding-left:20px}li{margin:3px 0}pre{background:var(--code);padding:14px;border-radius:8px;overflow:auto;font-size:13px}
+details summary{cursor:pointer;color:var(--s1)}.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--line);stroke-width:1}.chart .ref{stroke:var(--neutral);stroke-width:1.5;stroke-dasharray:5 4}
+.chart .tick{fill:var(--muted);font-size:12px}.chart .val{fill:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+.chart .bar{fill:var(--s1)}.chart .best{fill:none;stroke:var(--s1);stroke-width:2}
+.chart .kept{fill:var(--s1);stroke:var(--bg);stroke-width:2}.chart .reverted{fill:var(--bg);stroke:var(--neutral);stroke-width:2}
+.chart .failed{stroke:var(--crit);stroke-width:2;fill:none}.chart .hit{fill:transparent}
+.chart .pt:hover .bar,.chart .pt:hover .kept{opacity:.8}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--muted);margin:4px 0 6px}.legend span{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%}.sw.kept{background:var(--s1)}
+.sw.reverted{border:2px solid var(--neutral)}.sw.bestline{width:18px;height:0;border-top:2px solid var(--s1);border-radius:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Predicting Contraceptive_method_used</h1>
+<p class="sub">Data Analysis Agent report · run agent0-20261214-145703 · 2026-12-14 15:00</p>
+<div class="tiles"><div class="tile"><div class="k">Starting point (CV)</div><div class="v">0.6867</div><div class="d">baseline_lightgbm</div></div><div class="tile"><div class="k">Final pipeline (CV roc_auc_ovr)</div><div class="v">0.7294</div><div class="d">iter2, +0.0427 vs start</div></div><div class="tile"><div class="k">Holdout (221 untouched rows)</div><div class="v">0.7294</div><div class="d">95% CI 0.6763 to 0.7821</div></div><div class="tile"><div class="k">Experiments</div><div class="v">6 scored</div><div class="d">6 ideas, 1 kept</div></div></div><p class="note"><span class="badge keep">consistent</span> CV score is inside the holdout's 95% interval.</p>
+<h2>Summary</h2><div class='summary'><p>Starting from baseline_lightgbm (roc_auc_ovr 0.6867 in cross-validation, 5 folds x 2 repeats), the agent evaluated 6 candidate pipelines from 6 ideas and kept 1. The largest gain came from: Replace the LightGBM model with a multinomial logistic regression that includes all pairwise interaction (degree‑2 polynomial) features (+0.0427). The final pipeline, iter2, scores 0.7294 ± 0.0236 in CV. On the untouched holdout of 221 rows it scores 0.7294 (95% CI 0.6763 to 0.7821). The CV score lies inside the holdout&#x27;s confidence interval, so there is no sign of overfitting to the validation folds.</p><p class='note'>generated from the run data</p></div>
+<h2>Data</h2><table><tr><th>Task</th><td>multiclass (classes: 1, 2, 3)</td></tr><tr><th>Metric</th><td>roc_auc_ovr (higher is better)</td></tr><tr><th>Rows</th><td>883 dev (cross-validated) + 221 holdout + 369 unlabelled test</td></tr><tr><th>Split</th><td>random, 5 folds x 2 repeats, seed 42</td></tr><tr><th>Features</th><td>9 numeric, 0 categorical, 0 date, 0 text; ignored: row_id</td></tr></table><h3>Automatic data checks</h3><ul><li><span class="badge warning">warning</span> 44 duplicate feature rows (5.0%); 24 duplicate groups have conflicting targets (label noise ceiling)</li><li><span class="badge info">info</span> test rows look like training rows (adversarial AUC 0.49)</li><li><span class="badge info">info</span> only 883 dev rows: prefer simpler or strongly regularized models; fold scores will be noisy</li><li><span class="badge info">info</span> features with almost no signal on their own (may still help in interactions): Media_exposure, Wifes_religion, Wifes_now_working%3F</li></ul><h3>Single-feature signal</h3><p class='note'>normalized mutual information of each feature on its own. Interactions are not captured.</p><svg viewBox="0 0 760 224" class="chart" role="img" aria-label="single-feature signal"><g class="pt"><title>Number_of_children_ever_born (numeric): 0.0676</title><text x="162" y="19" class="tick" text-anchor="end">Number_of_children_ever…</text><rect x="170" y="8" width="35.2" height="15" rx="4" class="bar"/><text x="211.2" y="19" class="val">0.068</text></g><g class="pt"><title>Wifes_age (numeric): 0.0510</title><text x="162" y="43" class="tick" text-anchor="end">Wifes_age</text><rect x="170" y="32" width="26.5" height="15" rx="4" class="bar"/><text x="202.5" y="43" class="val">0.051</text></g><g class="pt"><title>Wifes_education (numeric): 0.0473</title><text x="162" y="67" class="tick" text-anchor="end">Wifes_education</text><rect x="170" y="56" width="24.6" height="15" rx="4" class="bar"/><text x="200.6" y="67" class="val">0.047</text></g><g class="pt"><title>Standard-of-living_index (numeric): 0.0278</title><text x="162" y="91" class="tick" text-anchor="end">Standard-of-living_index</text><rect x="170" y="80" width="14.5" height="15" rx="4" class="bar"/><text x="190.5" y="91" class="val">0.028</text></g><g class="pt"><title>Husbands_education (numeric): 0.0260</title><text x="162" y="115" class="tick" text-anchor="end">Husbands_education</text><rect x="170" y="104" width="13.5" height="15" rx="4" class="bar"/><text x="189.5" y="115" class="val">0.026</text></g><g class="pt"><title>Husbands_occupation (numeric): 0.0231</title><text x="162" y="139" class="tick" text-anchor="end">Husbands_occupation</text><rect x="170" y="128" width="12.0" height="15" rx="4" class="bar"/><text x="188.0" y="139" class="val">0.023</text></g><g class="pt"><title>Media_exposure (numeric): 0.0111</title><text x="162" y="163" class="tick" text-anchor="end">Media_exposure</text><rect x="170" y="152" width="5.8" height="15" rx="4" class="bar"/><text x="181.8" y="163" class="val">0.011</text></g><g class="pt"><title>Wifes_religion (numeric): 0.0109</title><text x="162" y="187" class="tick" text-anchor="end">Wifes_religion</text><rect x="170" y="176" width="5.7" height="15" rx="4" class="bar"/><text x="181.7" y="187" class="val">0.011</text></g><g class="pt"><title>Wifes_now_working%3F (numeric): 0.0077</title><text x="162" y="211" class="tick" text-anchor="end">Wifes_now_working%3F</text><rect x="170" y="200" width="4.0" height="15" rx="4" class="bar"/><text x="180.0" y="211" class="val">0.008</text></g></svg><h3>Target distribution (dev rows)</h3><svg viewBox="0 0 760 80" class="chart" role="img" aria-label="classes"><g class="pt"><title>1: 377 rows (42.7%)</title><text x="162" y="19" class="tick" text-anchor="end">1</text><rect x="170" y="8" width="222.0" height="15" rx="4" class="bar"/><text x="398.0" y="19" class="val">42.7%</text></g><g class="pt"><title>2: 200 rows (22.7%)</title><text x="162" y="43" class="tick" text-anchor="end">2</text><rect x="170" y="32" width="117.8" height="15" rx="4" class="bar"/><text x="293.8" y="43" class="val">22.7%</text></g><g class="pt"><title>3: 306 rows (34.7%)</title><text x="162" y="67" class="tick" text-anchor="end">3</text><rect x="170" y="56" width="180.2" height="15" rx="4" class="bar"/><text x="356.2" y="67" class="val">34.7%</text></g></svg>
+<h2>Analysis and plan</h2><p class='note'>Written by groq:openai/gpt-oss-120b after reading the data checks, before any experiment. This is the model's reading of the checks: it was not verified against the data, so rely on the automatic checks above where the two differ.</p><h3>The model's findings</h3><ul><li>The dataset is very small (883 rows) and contains 5 % exact duplicate rows, many of which have conflicting labels, indicating a low label‑noise ceiling and a high risk of over‑fitting.</li><li>All features are numeric but actually represent low‑cardinality categories (e.g., education levels, religion, occupation); treating them as categorical may help the model capture non‑linear effects.</li><li>Single‑feature predictive power is weak (max NMI ≈ 0.07); especially Media_exposure, Wifes_religion and Wifes_now_working? have almost no signal on their own, though they could be useful in interactions.</li><li>Class distribution is moderately imbalanced (42.7 % / 22.7 % / 34.7 %), so class‑weighting or balanced objectives may improve macro‑AUC.</li><li>LightGBM already outperforms a dummy (0.687 ± 0.032), but the CV variance is large; stronger regularisation or simpler models may yield more stable performance.</li></ul><h3>Ranked ideas</h3><p class='note'>The experiments worked through these in order. </p><ol><li>Train a multinomial logistic regression with one‑hot encoded categorical features and L2 regularisation. *Reason*: A linear model is less prone to over‑fit on the tiny data and can capture additive effects that dominate the weak single‑feature signals.</li><li>Augment the logistic regression with pairwise interaction (polynomial degree 2) features, still using L2 regularisation. *Reason*: Interactions may explain the conflicting duplicate rows while keeping the model simple enough for the small sample size.</li><li>Add class‑weighting (inverse frequency) to the LightGBM objective (or use <code>is_unbalance=True</code>). *Reason*: Addresses the moderate class imbalance and may improve the macro‑averaged ROC‑AUC on a noisy label set.</li><li>Switch to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical. *Reason*: CatBoost’s ordered boosting handles low‑cardinality categorical variables better than gradient‑boosted trees that treat them as numeric.</li><li>Increase LightGBM regularisation: reduce <code>num_leaves</code>, raise <code>min_data_in_leaf</code>, and add higher <code>lambda_l1</code>/<code>lambda_l2</code>. *Reason*: Stronger regularisation curbs over‑fitting given the very limited training rows.</li><li>Perform feature selection by dropping the three lowest‑signal columns (Media_exposure, Wifes_religion, Wifes_now_working?). *Reason*: Removing near‑noise features can simplify the model and reduce variance without losing predictive power.</li><li>Use a GroupKFold (grouped by the duplicate row fingerprint) for CV so that duplicate rows never appear in both train and validation folds. *Reason*: Prevents optimistic CV scores caused by identical rows leaking across folds, giving a more realistic estimate.</li><li>Build a simple stacking ensemble that averages the probability outputs of the tuned LightGBM and the regularised logistic regression. *Reason*: Combines the non‑linear strength of trees with the robustness of a linear model, often boosting macro‑AUC.</li></ol>
+<h2>Experiments</h2><div class="legend"><span><i class="sw kept"></i>kept</span><span><i class="sw reverted"></i>reverted</span><span><i class="sw bestline"></i>best so far</span><span>× failed / rejected</span></div><svg viewBox="0 0 760 330" class="chart" role="img" aria-label="CV score of every experiment"><line x1="64" x2="736" y1="263.2" y2="263.2" class="grid"/><text x="56" y="267.2" class="tick" text-anchor="end">0.68</text><line x1="64" x2="736" y1="224.2" y2="224.2" class="grid"/><text x="56" y="228.2" class="tick" text-anchor="end">0.69</text><line x1="64" x2="736" y1="185.1" y2="185.1" class="grid"/><text x="56" y="189.1" class="tick" text-anchor="end">0.70</text><line x1="64" x2="736" y1="146.1" y2="146.1" class="grid"/><text x="56" y="150.1" class="tick" text-anchor="end">0.71</text><line x1="64" x2="736" y1="107.0" y2="107.0" class="grid"/><text x="56" y="111.0" class="tick" text-anchor="end">0.72</text><line x1="64" x2="736" y1="68.0" y2="68.0" class="grid"/><text x="56" y="72.0" class="tick" text-anchor="end">0.73</text><line x1="64" x2="736" y1="237.0" y2="237.0" class="ref"/><text x="70" y="253.0" class="tick">start: baseline_lightgbm 0.6867</text><path d="M64,237.0H232.0V70.3H736" class="best"/><g class="pt"><circle cx="120.0" cy="186.5" r="12" class="hit"><title>1.0 REVERT - 0.6996
+Replace the LightGBM model with a multinomial Logistic Regression using one‑hot encoded categorical features and L2 regularisation.</title></circle><circle cx="120.0" cy="186.5" r="5" class="reverted"><title>1.0 REVERT - 0.6996
+Replace the LightGBM model with a multinomial Logistic Regression using one‑hot encoded categorical features and L2 regularisation.</title></circle></g><g class="pt"><circle cx="232.0" cy="70.3" r="12" class="hit"><title>2.0 KEEP - 0.7294
+Replace the LightGBM model with a multinomial logistic regression that includes all pairwise interaction (degree‑2 polynomial) features.</title></circle><circle cx="232.0" cy="70.3" r="5" class="kept"><title>2.0 KEEP - 0.7294
+Replace the LightGBM model with a multinomial logistic regression that includes all pairwise interaction (degree‑2 polynomial) features.</title></circle></g><g class="pt"><circle cx="344.0" cy="72.1" r="12" class="hit"><title>3.0 REVERT - 0.7290
+Adding inverse‑frequency class weighting to the multinomial logistic regression will improve macro‑averaged ROC‑AUC by compensating for the moderate class imbalance.</title></circle><circle cx="344.0" cy="72.1" r="5" class="reverted"><title>3.0 REVERT - 0.7290
+Adding inverse‑frequency class weighting to the multinomial logistic regression will improve macro‑averaged ROC‑AUC by compensating for the moderate class imbalance.</title></circle></g><g class="pt"><circle cx="456.0" cy="163.0" r="12" class="hit"><title>4.0 REVERT - 0.7057
+Switch the model to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical.</title></circle><circle cx="456.0" cy="163.0" r="5" class="reverted"><title>4.0 REVERT - 0.7057
+Switch the model to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical.</title></circle></g><g class="pt"><circle cx="568.0" cy="70.3" r="12" class="hit"><title>5.0 REVERT - 0.7294
+Decrease the logistic‑regression regularisation strength (set C=0.1) to add stronger L2 regularisation, which should curb over‑fitting on the tiny, noisy dataset.</title></circle><circle cx="568.0" cy="70.3" r="5" class="reverted"><title>5.0 REVERT - 0.7294
+Decrease the logistic‑regression regularisation strength (set C=0.1) to add stronger L2 regularisation, which should curb over‑fitting on the tiny, noisy dataset.</title></circle></g><g class="pt"><circle cx="680.0" cy="57.0" r="12" class="hit"><title>6.0 REVERT - 0.7328
+Dropping the three lowest‑signal numeric features (Media_exposure, Wifes_religion, Wifes_now_working%3F) will reduce noise and improve the logistic‑regression‑with‑interactions model’s macro‑AUC.</title></circle><circle cx="680.0" cy="57.0" r="5" class="reverted"><title>6.0 REVERT - 0.7328
+Dropping the three lowest‑signal numeric features (Media_exposure, Wifes_religion, Wifes_now_working%3F) will reduce noise and improve the logistic‑regression‑with‑interactions model’s macro‑AUC.</title></circle></g><text x="120.0" y="298" class="tick" text-anchor="middle">1.0</text><text x="232.0" y="298" class="tick" text-anchor="middle">2.0</text><text x="344.0" y="298" class="tick" text-anchor="middle">3.0</text><text x="456.0" y="298" class="tick" text-anchor="middle">4.0</text><text x="568.0" y="298" class="tick" text-anchor="middle">5.0</text><text x="680.0" y="298" class="tick" text-anchor="middle">6.0</text><text x="64" y="324" class="tick">attempts in order →  (× = failed or rejected, not scored)</text><text x="64" y="14" class="tick">CV roc_auc_ovr (mean over folds)</text></svg><table><tr><th>#</th><th>Hypothesis</th><th>CV mean ± std</th><th>Δ vs best</th><th>p</th><th>Decision</th></tr><tr><td>baseline_dummy</td><td>baseline</td><td class='num'>0.5000 ± 0.0000</td><td></td><td></td><td class='keep'></td></tr><tr><td>baseline_lightgbm</td><td>baseline</td><td class='num'>0.6867 ± 0.0318</td><td></td><td></td><td class='keep'>start</td></tr><tr><td>1.0</td><td class='hyp'>Replace the LightGBM model with a multinomial Logistic Regression using one‑hot encoded categorical features and L2 regularisation.<div class='note'>Linear models are less prone to over‑fit on the very small (883‑row) dataset and can capture the dominant additive effects; one‑hot encoding lets the model treat low‑cardinality categorical variables appropriately.</div></td><td class='num'>0.6996 ± 0.0310</td><td class='num'>+0.0129</td><td class='num'>0.207</td><td><span class='revert'>REVERT</span><div class='note'>not significant; better on 8/10 folds</div></td></tr><tr><td>2.0</td><td class='hyp'>Replace the LightGBM model with a multinomial logistic regression that includes all pairwise interaction (degree‑2 polynomial) features.<div class='note'>Linear models are less prone to over‑fit on the tiny dataset, and adding interaction terms can capture the conflicting duplicate rows that simple additive effects miss, potentially improving macro‑AUC.</div></td><td class='num'>0.7294 ± 0.0236</td><td class='num'>+0.0427</td><td class='num'>0.002</td><td><span class='keep'>KEEP</span><div class='note'>significant improvement; better on 10/10 folds</div></td></tr><tr><td>3.0</td><td class='hyp'>Adding inverse‑frequency class weighting to the multinomial logistic regression will improve macro‑averaged ROC‑AUC by compensating for the moderate class imbalance.<div class='note'>Logistic regression can incorporate <code>class_weight=&#x27;balanced&#x27;</code>, which scales the loss for each class inversely to its frequency; this often yields better discrimination for minority classes in small, noisy datasets.</div></td><td class='num'>0.7290 ± 0.0238</td><td class='num'>-0.0004</td><td class='num'>0.587</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 5/10 folds</div></td></tr><tr><td>4.0</td><td class='hyp'>Switch the model to CatBoost and declare the education, religion, occupation and standard‑of‑living columns as categorical.<div class='note'>CatBoost’s ordered boosting natively processes low‑cardinality categorical variables, which should capture their interactions more effectively than treating them as numeric, potentially raising the macro‑AUC.</div></td><td class='num'>0.7057 ± 0.0275</td><td class='num'>-0.0237</td><td class='num'>0.949</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 1/10 folds</div></td></tr><tr><td>5.0</td><td class='hyp'>Decrease the logistic‑regression regularisation strength (set C=0.1) to add stronger L2 regularisation, which should curb over‑fitting on the tiny, noisy dataset.<div class='note'>The current best model is a multinomial logistic regression with pairwise interaction features; with only 883 rows it can still over‑fit. Strengthening L2 regularisation (smaller C) is the direct analogue of increasing regularisation in tree models and is expected to improve the macro‑averaged ROC‑AUC.</div></td><td class='num'>0.7294 ± 0.0236</td><td class='num'>-0.0000</td><td class='num'>0.507</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 5/10 folds</div></td></tr><tr><td>6.0</td><td class='hyp'>Dropping the three lowest‑signal numeric features (Media_exposure, Wifes_religion, Wifes_now_working%3F) will reduce noise and improve the logistic‑regression‑with‑interactions model’s macro‑AUC.<div class='note'>These columns have the smallest individual mutual information with the target; removing them should lower variance without sacrificing predictive information, especially on a tiny, noisy dataset.</div></td><td class='num'>0.7328 ± 0.0242</td><td class='num'>+0.0034</td><td class='num'>0.116</td><td><span class='revert'>REVERT</span><div class='note'>not significant; better on 8/10 folds</div></td></tr></table><p class='note'>p: one-sided corrected paired t-test across the 5 folds x 2 repeats (Nadeau &amp; Bengio); a change is kept only if it improves the mean and p is below the threshold.</p>
+<h2>Final model</h2><p><b>iter2</b>: CV 0.7294 ± 0.0236 (folds: 0.7363  0.7196  0.6959  0.7689  0.7113  0.7123  0.7714  0.7329  0.7343  0.7112)</p><p>Submission: <code>submission.csv</code> (refit on all 1104 labelled rows after the holdout was scored).</p><details><summary>pipeline.py</summary><pre><code>&quot;&quot;&quot;Logistic Regression with pairwise interaction features.
+
+All numeric columns are passed through, categorical columns (if any) are
+one‑hot encoded, then a PolynomialFeatures transformer (degree=2, no bias)
+creates interaction terms. A multinomial LogisticRegression with L2
+regularisation (solver=&#x27;saga&#x27;) is trained on the resulting dense matrix.
+&quot;&quot;&quot;
+from sklearn.compose import ColumnTransformer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures
+
+
+def build_pipeline(task):
+    &quot;&quot;&quot;
+    Build an unfitted scikit‑learn pipeline for multiclass classification.
+
+    Parameters
+    ----------
+    task : dict
+        Must contain:
+        - &quot;columns&quot;: dict with keys &quot;numeric&quot;, &quot;categorical&quot;, &quot;datetime&quot;, &quot;text&quot;
+        - &quot;seed&quot;: int, random state for reproducibility
+        - &quot;task_type&quot;: str, expected to be &quot;classification&quot;
+
+    Returns
+    -------
+    sklearn.pipeline.Pipeline
+        Unfitted estimator that implements fit / predict / predict_proba.
+    &quot;&quot;&quot;
+    cols = task[&quot;columns&quot;]
+
+    # ------------------------------------------------------------------
+    # 1. Column‑wise preprocessing
+    # ------------------------------------------------------------------
+    transformers = []
+
+    # Numeric columns: keep as‑is (they may already be integer‑encoded categories)
+    if cols.get(&quot;numeric&quot;):
+        transformers.append((&quot;num&quot;, &quot;passthrough&quot;, cols[&quot;numeric&quot;]))
+
+    # Categorical columns: one‑hot encode, unknown categories are ignored
+    if cols.get(&quot;categorical&quot;):
+        transformers.append(
+            (
+                &quot;cat&quot;,
+                OneHotEncoder(handle_unknown=&quot;ignore&quot;, sparse=False),
+                cols[&quot;categorical&quot;],
+            )
+        )
+
+    # Build the ColumnTransformer
+    preprocessor = ColumnTransformer(
+        transformers=transformers,
+        remainder=&quot;drop&quot;,  # drop any columns not listed (e.g., datetime, text)
+    )
+
+    # ------------------------------------------------------------------
+    # 2. Interaction features (degree‑2 polynomial)
+    # ------------------------------------------------------------------
+    poly = PolynomialFeatures(degree=2, include_bias=False)
+
+    # ------------------------------------------------------------------
+    # 3. Multinomial Logistic Regression with L2 regularisation
+    # ------------------------------------------------------------------
+    logreg = LogisticRegression(
+        penalty=&quot;l2&quot;,
+        C=1.0,                     # default regularisation strength
+        solver=&quot;saga&quot;,             # supports multinomial + dense data
+        multi_class=&quot;multinomial&quot;,
+        max_iter=5000,
+        random_state=task[&quot;seed&quot;],
+        n_jobs=1,
+    )
+
+    # ------------------------------------------------------------------
+    # 4. Assemble the full pipeline
+    # ------------------------------------------------------------------
+    pipeline = Pipeline(
+        [
+            (&quot;preprocess&quot;, preprocessor),
+            (&quot;poly&quot;, poly),
+            (&quot;model&quot;, logreg),
+        ]
+    )
+
+    return pipeline
+</code></pre></details>
+<h2>How the scores were protected</h2><ul><li>The holdout (221 rows) was carved off before any modelling; its labels never entered a sandbox. It was scored 1 time(s).</li><li>All candidates were compared on the same fixed folds (5 folds x 2 repeats, random split); a change was kept only if it improved the mean and a corrected paired t-test across the folds was significant, so noise-level gains were reverted.</li><li>Pipelines ran in the 'docker' executor (Docker: no network, read-only filesystem, CPU/RAM limits); scores were computed outside the sandbox from the harness's own label copy.</li><li>The LLM saw only column names and aggregate statistics of the dev rows, never individual rows.</li></ul>
+<h2>LLM usage</h2><p>7 live calls (26,363 tokens), 0 replayed from cache, 0 provider errors. Models: groq:openai/gpt-oss-120b.</p>
+<h2>Reproducibility</h2><p class='note'>Sandbox libraries: catboost 1.2.8, lightgbm 4.6.0, numpy 2.3.5, pandas 2.3.3, scikit-learn 1.7.2, scipy 1.16.3, xgboost 3.1.2. Every LLM reply is cached; re-running the same data with <code>--cache-mode replay</code> reproduces this run without API calls.</p>
+<h2>Limitations</h2><ul><li>The holdout has 221 rows, so its 95% interval is 0.106 wide; differences smaller than that are not resolvable.</li><li>The agent explores a handful of ideas on a free-tier LLM; it is not an exhaustive search.</li></ul>
+</main></body></html>

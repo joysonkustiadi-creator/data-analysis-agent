@@ -1,0 +1,200 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Analysis Agent report: Class</title><style>
+:root{color-scheme:light;--bg:#ffffff;--panel:#f7f7f5;--text:#191919;--muted:#666666;--line:#e3e3e0;
+--s1:#257de0;--neutral:#9c9c9c;--crit:#dc3c3d;--warn:#b07800;--good:#0a8a1f;--code:#f2f2ef}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--panel:#222222;--text:#efefef;
+--muted:#9c9c9c;--line:#383838;--s1:#338ced;--neutral:#7a7a7a;--crit:#eb6263;--warn:#fbb315;--good:#0aac23;
+--code:#262626}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
+font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}h3{font-size:15px;margin:20px 0 8px}
+.sub{color:var(--muted);margin:0 0 20px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--panel);border-radius:10px;padding:14px 16px}.tile .k{color:var(--muted);font-size:13px}
+.tile .v{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.tile .d{color:var(--muted);font-size:13px}
+.note{color:var(--muted);font-size:13px}.summary{background:var(--panel);border-radius:10px;padding:14px 16px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}td.hyp{width:44%}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:9px;border:1px solid currentColor;white-space:nowrap}
+.critical{color:var(--crit)}.warning{color:var(--warn)}.info{color:var(--muted)}.keep{color:var(--good)}
+.revert{color:var(--muted)}.failed,.rejected{color:var(--crit)}
+ul{padding-left:20px}li{margin:3px 0}pre{background:var(--code);padding:14px;border-radius:8px;overflow:auto;font-size:13px}
+details summary{cursor:pointer;color:var(--s1)}.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--line);stroke-width:1}.chart .ref{stroke:var(--neutral);stroke-width:1.5;stroke-dasharray:5 4}
+.chart .tick{fill:var(--muted);font-size:12px}.chart .val{fill:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+.chart .bar{fill:var(--s1)}.chart .best{fill:none;stroke:var(--s1);stroke-width:2}
+.chart .kept{fill:var(--s1);stroke:var(--bg);stroke-width:2}.chart .reverted{fill:var(--bg);stroke:var(--neutral);stroke-width:2}
+.chart .failed{stroke:var(--crit);stroke-width:2;fill:none}.chart .hit{fill:transparent}
+.chart .pt:hover .bar,.chart .pt:hover .kept{opacity:.8}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--muted);margin:4px 0 6px}.legend span{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%}.sw.kept{background:var(--s1)}
+.sw.reverted{border:2px solid var(--neutral)}.sw.bestline{width:18px;height:0;border-top:2px solid var(--s1);border-radius:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Predicting Class</h1>
+<p class="sub">Data Analysis Agent report · run agent1-20261216-104908 · 2026-12-16 10:54</p>
+<div class="tiles"><div class="tile"><div class="k">Starting point (CV)</div><div class="v">0.9192</div><div class="d">baseline_lightgbm</div></div><div class="tile"><div class="k">Final pipeline (CV roc_auc_ovr)</div><div class="v">0.9345</div><div class="d">iter1_fix1, +0.0152 vs start</div></div><div class="tile"><div class="k">Holdout (127 untouched rows)</div><div class="v">0.9391</div><div class="d">95% CI 0.9128 to 0.9636</div></div><div class="tile"><div class="k">Experiments</div><div class="v">5 scored</div><div class="d">5 ideas, 1 kept</div></div></div><p class="note"><span class="badge keep">consistent</span> CV score is inside the holdout's 95% interval.</p>
+<h2>Summary</h2><div class='summary'><p>Starting from baseline_lightgbm (roc_auc_ovr 0.9192 in cross-validation, 5 folds x 2 repeats), the agent evaluated 5 candidate pipelines from 5 ideas and kept 1. The largest gain came from: Applying log transforms to highly skewed features, standardizing, and removing redundant collinear features will improve the multinomial logistic regression’s ROC‑AUC (+0.0152). The final pipeline, iter1_fix1, scores 0.9345 ± 0.0166 in CV. On the untouched holdout of 127 rows it scores 0.9391 (95% CI 0.9128 to 0.9636). The CV score lies inside the holdout&#x27;s confidence interval, so there is no sign of overfitting to the validation folds.</p><p class='note'>generated from the run data</p></div>
+<h2>Data</h2><table><tr><th>Task</th><td>multiclass (classes: bus, opel, saab, van)</td></tr><tr><th>Metric</th><td>roc_auc_ovr (higher is better)</td></tr><tr><th>Rows</th><td>507 dev (cross-validated) + 127 holdout + 212 unlabelled test</td></tr><tr><th>Split</th><td>random, 5 folds x 2 repeats, seed 43</td></tr><tr><th>Features</th><td>18 numeric, 0 categorical, 0 date, 0 text; ignored: row_id</td></tr></table><h3>Automatic data checks</h3><ul><li><span class="badge info">info</span> test rows look like training rows (adversarial AUC 0.46)</li><li><span class="badge info">info</span> &#x27;PR.AXIS_ASPECT_RATIO&#x27; has 1.2% extreme outliers (beyond 3 IQR); consider clipping or robust scaling</li><li><span class="badge info">info</span> &#x27;MAX.LENGTH_ASPECT_RATIO&#x27; has 1.2% extreme outliers (beyond 3 IQR); consider clipping or robust scaling</li><li><span class="badge info">info</span> &#x27;CIRCULARITY&#x27; and &#x27;MAX.LENGTH_RECTANGULARITY&#x27; are almost collinear (|r| = 0.97); one may be enough</li><li><span class="badge info">info</span> &#x27;SCATTER_RATIO&#x27; and &#x27;ELONGATEDNESS&#x27; are almost collinear (|r| = 0.97); one may be enough</li><li><span class="badge info">info</span> &#x27;SCATTER_RATIO&#x27; and &#x27;PR.AXIS_RECTANGULARITY&#x27; are almost collinear (|r| = 0.99); one may be enough</li><li><span class="badge info">info</span> &#x27;SCATTER_RATIO&#x27; and &#x27;SCALED_VARIANCE_MINOR&#x27; are almost collinear (|r| = 1.00); one may be enough</li><li><span class="badge info">info</span> &#x27;ELONGATEDNESS&#x27; and &#x27;SCALED_VARIANCE_MINOR&#x27; are almost collinear (|r| = 0.95); one may be enough</li><li><span class="badge info">info</span> &#x27;PR.AXIS_RECTANGULARITY&#x27; and &#x27;SCALED_VARIANCE_MINOR&#x27; are almost collinear (|r| = 0.99); one may be enough</li><li><span class="badge info">info</span> &#x27;PR.AXIS_ASPECT_RATIO&#x27; is strongly skewed (skew 3.7); a log/quantile transform may help linear models</li><li><span class="badge info">info</span> &#x27;MAX.LENGTH_ASPECT_RATIO&#x27; is strongly skewed (skew 6.6); a log/quantile transform may help linear models</li><li><span class="badge info">info</span> &#x27;SKEWNESS_ABOUT_MAJOR&#x27; is strongly skewed (skew 2.2); a log/quantile transform may help linear models</li><li><span class="badge info">info</span> only 507 dev rows: prefer simpler or strongly regularized models; fold scores will be noisy</li></ul><h3>Single-feature signal</h3><p class='note'>normalized mutual information of each feature on its own. Interactions are not captured.</p><svg viewBox="0 0 760 368" class="chart" role="img" aria-label="single-feature signal"><g class="pt"><title>SCALED_VARIANCE_MINOR (numeric): 0.2327</title><text x="162" y="19" class="tick" text-anchor="end">SCALED_VARIANCE_MINOR</text><rect x="170" y="8" width="121.0" height="15" rx="4" class="bar"/><text x="297.0" y="19" class="val">0.233</text></g><g class="pt"><title>ELONGATEDNESS (numeric): 0.2285</title><text x="162" y="43" class="tick" text-anchor="end">ELONGATEDNESS</text><rect x="170" y="32" width="118.8" height="15" rx="4" class="bar"/><text x="294.8" y="43" class="val">0.229</text></g><g class="pt"><title>SCALED_VARIANCE_MAJOR (numeric): 0.2284</title><text x="162" y="67" class="tick" text-anchor="end">SCALED_VARIANCE_MAJOR</text><rect x="170" y="56" width="118.8" height="15" rx="4" class="bar"/><text x="294.8" y="67" class="val">0.228</text></g><g class="pt"><title>SCATTER_RATIO (numeric): 0.2235</title><text x="162" y="91" class="tick" text-anchor="end">SCATTER_RATIO</text><rect x="170" y="80" width="116.2" height="15" rx="4" class="bar"/><text x="292.2" y="91" class="val">0.224</text></g><g class="pt"><title>PR.AXIS_RECTANGULARITY (numeric): 0.1848</title><text x="162" y="115" class="tick" text-anchor="end">PR.AXIS_RECTANGULARITY</text><rect x="170" y="104" width="96.1" height="15" rx="4" class="bar"/><text x="272.1" y="115" class="val">0.185</text></g><g class="pt"><title>DISTANCE_CIRCULARITY (numeric): 0.1711</title><text x="162" y="139" class="tick" text-anchor="end">DISTANCE_CIRCULARITY</text><rect x="170" y="128" width="89.0" height="15" rx="4" class="bar"/><text x="265.0" y="139" class="val">0.171</text></g><g class="pt"><title>MAX.LENGTH_ASPECT_RATIO (numeric): 0.1564</title><text x="162" y="163" class="tick" text-anchor="end">MAX.LENGTH_ASPECT_RATIO</text><rect x="170" y="152" width="81.3" height="15" rx="4" class="bar"/><text x="257.3" y="163" class="val">0.156</text></g><g class="pt"><title>RADIUS_RATIO (numeric): 0.1267</title><text x="162" y="187" class="tick" text-anchor="end">RADIUS_RATIO</text><rect x="170" y="176" width="65.9" height="15" rx="4" class="bar"/><text x="241.9" y="187" class="val">0.127</text></g><g class="pt"><title>CIRCULARITY (numeric): 0.1239</title><text x="162" y="211" class="tick" text-anchor="end">CIRCULARITY</text><rect x="170" y="200" width="64.4" height="15" rx="4" class="bar"/><text x="240.4" y="211" class="val">0.124</text></g><g class="pt"><title>COMPACTNESS (numeric): 0.1160</title><text x="162" y="235" class="tick" text-anchor="end">COMPACTNESS</text><rect x="170" y="224" width="60.3" height="15" rx="4" class="bar"/><text x="236.3" y="235" class="val">0.116</text></g><g class="pt"><title>SKEWNESS_ABOUT_MAJOR (numeric): 0.1072</title><text x="162" y="259" class="tick" text-anchor="end">SKEWNESS_ABOUT_MAJOR</text><rect x="170" y="248" width="55.7" height="15" rx="4" class="bar"/><text x="231.7" y="259" class="val">0.107</text></g><g class="pt"><title>MAX.LENGTH_RECTANGULARITY (numeric): 0.0967</title><text x="162" y="283" class="tick" text-anchor="end">MAX.LENGTH_RECTANGULARI…</text><rect x="170" y="272" width="50.3" height="15" rx="4" class="bar"/><text x="226.3" y="283" class="val">0.097</text></g><g class="pt"><title>SCALED_RADIUS_OF_GYRATION (numeric): 0.0962</title><text x="162" y="307" class="tick" text-anchor="end">SCALED_RADIUS_OF_GYRATI…</text><rect x="170" y="296" width="50.0" height="15" rx="4" class="bar"/><text x="226.0" y="307" class="val">0.096</text></g><g class="pt"><title>HOLLOWS_RATIO (numeric): 0.0807</title><text x="162" y="331" class="tick" text-anchor="end">HOLLOWS_RATIO</text><rect x="170" y="320" width="42.0" height="15" rx="4" class="bar"/><text x="218.0" y="331" class="val">0.081</text></g><g class="pt"><title>KURTOSIS_ABOUT_MINOR (numeric): 0.0802</title><text x="162" y="355" class="tick" text-anchor="end">KURTOSIS_ABOUT_MINOR</text><rect x="170" y="344" width="41.7" height="15" rx="4" class="bar"/><text x="217.7" y="355" class="val">0.080</text></g></svg><h3>Target distribution (dev rows)</h3><svg viewBox="0 0 760 104" class="chart" role="img" aria-label="classes"><g class="pt"><title>bus: 130 rows (25.6%)</title><text x="162" y="19" class="tick" text-anchor="end">bus</text><rect x="170" y="8" width="133.3" height="15" rx="4" class="bar"/><text x="309.3" y="19" class="val">25.6%</text></g><g class="pt"><title>opel: 127 rows (25.0%)</title><text x="162" y="43" class="tick" text-anchor="end">opel</text><rect x="170" y="32" width="130.3" height="15" rx="4" class="bar"/><text x="306.3" y="43" class="val">25.0%</text></g><g class="pt"><title>saab: 131 rows (25.8%)</title><text x="162" y="67" class="tick" text-anchor="end">saab</text><rect x="170" y="56" width="134.4" height="15" rx="4" class="bar"/><text x="310.4" y="67" class="val">25.8%</text></g><g class="pt"><title>van: 119 rows (23.5%)</title><text x="162" y="91" class="tick" text-anchor="end">van</text><rect x="170" y="80" width="122.1" height="15" rx="4" class="bar"/><text x="298.1" y="91" class="val">23.5%</text></g></svg>
+<h2>Analysis and plan</h2><p class='note'>Written by groq:openai/gpt-oss-120b after reading the data checks, before any experiment. This is the model's reading of the checks: it was not verified against the data, so rely on the automatic checks above where the two differ.</p><h3>The model's findings</h3><ul><li>Many numeric features are extremely collinear (e.g., SCATTER_RATIO ↔ SCALED_VARIANCE_MINOR, CIRCULARITY ↔ MAX_LENGTH_RECTANGULARITY), so redundant columns may add noise without extra information.</li><li>Three features are heavily right‑skewed (PR.AXIS_ASPECT_RATIO, MAX_LENGTH_ASPECT_RATIO, SKEWNESS_ABOUT_MAJOR) and contain a small fraction of extreme outliers; linear models benefit from log/quantile transforms of these.</li><li>Single‑feature mutual information shows a handful of variables (SCALED_VARIANCE_MINOR, ELONGATEDNESS, SCALED_VARIANCE_MAJOR, SCATTER_RATIO) carry most of the signal, suggesting that a compact feature set could be sufficient.</li><li>The dataset is very small (507 rows) and class distribution is only mildly imbalanced; strong regularisation or dimensionality reduction is likely needed to avoid over‑fitting.</li><li>LightGBM already achieves high CV AUC (≈0.92), but the variance across folds (±0.018) indicates room for stabilisation through regularisation or alternative boosting algorithms.</li></ul><h3>Ranked ideas</h3><p class='note'>The experiments worked through these in order. </p><ol><li>Train a multinomial logistic regression with L2 regularisation on standardized features, applying a log transform to PR.AXIS_ASPECT_RATIO, MAX_LENGTH_ASPECT_RATIO and SKEWNESS_ABOUT_MAJOR, and drop all but one feature from each collinear group. Reason: linear models need additive, normally‑distributed inputs; removing redundancy and correcting skew should improve their AUC.</li><li>Train a ridge‑regularised multinomial logistic regression on the same scaled data but first reduce dimensionality with PCA (retain enough components to explain ~95 % variance, e.g., 10 PCs). Reason: PCA mitigates collinearity and the small sample size, giving a compact linear representation.</li><li>Train a LightGBM model with stronger regularisation (e.g., max_depth = 5, min_child_samples = 30, lambda_l2 = 1.0). Reason: the current tree ensemble may over‑fit the 507 rows; tighter depth and leaf‑size constraints can stabilise performance.</li><li>Train a LightGBM after removing all but one feature from each identified collinear pair/group (e.g., keep SCATTER_RATIO, drop the others). Reason: fewer, less redundant splits can reduce variance and improve generalisation.</li><li>Train a CatBoost classifier (multiclass) with default parameters. Reason: an alternative gradient‑boosting implementation that handles numeric features robustly and may capture patterns missed by LightGBM.</li><li>Train a LightGBM with class_weight set to “balanced” (or use a weighted loss). Reason: modest class imbalance could bias probability estimates; weighting can boost the OVR‑AUC.</li><li>Train a LightGBM using feature_fraction = 0.7 (random feature sub‑sampling per tree). Reason: random sub‑sampling decorrelates trees, which can help when many features are collinear.</li><li>Train a LightGBM with early stopping on a held‑out 10 % validation split (e.g., stop after 20 rounds without improvement). Reason: early stopping prevents over‑training on the tiny dataset, potentially raising the mean CV AUC.</li></ol>
+<h2>Experiments</h2><div class="legend"><span><i class="sw kept"></i>kept</span><span><i class="sw reverted"></i>reverted</span><span><i class="sw bestline"></i>best so far</span><span>× failed / rejected</span></div><svg viewBox="0 0 760 330" class="chart" role="img" aria-label="CV score of every experiment"><line x1="64" x2="736" y1="230.8" y2="230.8" class="grid"/><text x="56" y="234.8" class="tick" text-anchor="end">0.84</text><line x1="64" x2="736" y1="194.0" y2="194.0" class="grid"/><text x="56" y="198.0" class="tick" text-anchor="end">0.86</text><line x1="64" x2="736" y1="157.2" y2="157.2" class="grid"/><text x="56" y="161.2" class="tick" text-anchor="end">0.88</text><line x1="64" x2="736" y1="120.4" y2="120.4" class="grid"/><text x="56" y="124.4" class="tick" text-anchor="end">0.90</text><line x1="64" x2="736" y1="83.6" y2="83.6" class="grid"/><text x="56" y="87.6" class="tick" text-anchor="end">0.92</text><line x1="64" x2="736" y1="46.8" y2="46.8" class="grid"/><text x="56" y="50.8" class="tick" text-anchor="end">0.94</text><line x1="64" x2="736" y1="85.0" y2="85.0" class="ref"/><text x="70" y="101.0" class="tick">start: baseline_lightgbm 0.9192</text><path d="M64,85.0H232.0V57.0H736" class="best"/><g class="pt"><circle cx="232.0" cy="57.0" r="12" class="hit"><title>1.1 KEEP - 0.9345
+Applying log1p to the three highly skewed numeric features, standardizing, and dropping redundant collinear features will improve a multinomial logistic regression’s ROC‑AUC.</title></circle><circle cx="232.0" cy="57.0" r="5" class="kept"><title>1.1 KEEP - 0.9345
+Applying log1p to the three highly skewed numeric features, standardizing, and dropping redundant collinear features will improve a multinomial logistic regression’s ROC‑AUC.</title></circle></g><g class="pt"><circle cx="344.0" cy="237.0" r="12" class="hit"><title>2.0 REVERT - 0.8366
+Adding a PCA step (explaining ~95 % variance) after scaling will reduce collinearity and over‑fitting, improving the ridge‑regularised multinomial logistic regression’s AUC.</title></circle><circle cx="344.0" cy="237.0" r="5" class="reverted"><title>2.0 REVERT - 0.8366
+Adding a PCA step (explaining ~95 % variance) after scaling will reduce collinearity and over‑fitting, improving the ridge‑regularised multinomial logistic regression’s AUC.</title></circle></g><g class="pt"><circle cx="456.0" cy="86.8" r="12" class="hit"><title>3.0 REVERT - 0.9182
+Replace the current LightGBM model with one that uses stronger regularisation (max_depth=5, min_child_samples=30, lambda_l2=1.0).</title></circle><circle cx="456.0" cy="86.8" r="5" class="reverted"><title>3.0 REVERT - 0.9182
+Replace the current LightGBM model with one that uses stronger regularisation (max_depth=5, min_child_samples=30, lambda_l2=1.0).</title></circle></g><g class="pt"><circle cx="568.0" cy="87.4" r="12" class="hit"><title>4.0 REVERT - 0.9179
+Replace the logistic‑regression model with a LightGBM classifier while dropping all but one feature from each identified collinear group.</title></circle><circle cx="568.0" cy="87.4" r="5" class="reverted"><title>4.0 REVERT - 0.9179
+Replace the logistic‑regression model with a LightGBM classifier while dropping all but one feature from each identified collinear group.</title></circle></g><g class="pt"><circle cx="680.0" cy="79.8" r="12" class="hit"><title>5.0 REVERT - 0.9221
+Replace the logistic‑regression model with a default CatBoost multiclass classifier while keeping the existing log‑transform and feature‑dropping preprocessing.</title></circle><circle cx="680.0" cy="79.8" r="5" class="reverted"><title>5.0 REVERT - 0.9221
+Replace the logistic‑regression model with a default CatBoost multiclass classifier while keeping the existing log‑transform and feature‑dropping preprocessing.</title></circle></g><text x="120.0" y="298" class="tick" text-anchor="middle">1.0</text><text x="232.0" y="298" class="tick" text-anchor="middle">1.1</text><text x="344.0" y="298" class="tick" text-anchor="middle">2.0</text><text x="456.0" y="298" class="tick" text-anchor="middle">3.0</text><text x="568.0" y="298" class="tick" text-anchor="middle">4.0</text><text x="680.0" y="298" class="tick" text-anchor="middle">5.0</text><g class="pt"><title>1.0 ERROR - not scored
+Applying log transforms to highly skewed features, standardizing, and removing redundant collinear features will improve the multinomial logistic regression’s ROC‑AUC.
+AttributeError: &#x27;numpy.ndarray&#x27; object has no attribute &#x27;columns&#x27;</title><path d="M116.0,274l8,8m0,-8l-8,8" class="failed"/><circle cx="120.0" cy="278" r="10" class="hit"/></g><text x="64" y="324" class="tick">attempts in order →  (× = failed or rejected, not scored)</text><text x="64" y="14" class="tick">CV roc_auc_ovr (mean over folds)</text></svg><table><tr><th>#</th><th>Hypothesis</th><th>CV mean ± std</th><th>Δ vs best</th><th>p</th><th>Decision</th></tr><tr><td>baseline_dummy</td><td>baseline</td><td class='num'>0.5000 ± 0.0000</td><td></td><td></td><td class='keep'></td></tr><tr><td>baseline_lightgbm</td><td>baseline</td><td class='num'>0.9192 ± 0.0176</td><td></td><td></td><td class='keep'>start</td></tr><tr><td>1.0</td><td class='hyp'>Applying log transforms to highly skewed features, standardizing, and removing redundant collinear features will improve the multinomial logistic regression’s ROC‑AUC.<div class='note'>Linear models benefit from normally‑distributed inputs and reduced multicollinearity; the three identified skewed columns become more Gaussian after a log1p, and dropping one feature from each near‑perfectly collinear group lowers variance without losing information.</div></td><td class='num'>-</td><td class='num'></td><td class='num'></td><td><span class='failed'>FAILED</span><div class='note'>AttributeError: &#x27;numpy.ndarray&#x27; object has no attribute &#x27;columns&#x27;</div></td></tr><tr><td>1.1</td><td class='hyp'><span class='note'>fix of 1.0:</span> Applying log transforms to highly skewed features, standardizing, and removing redundant collinear features will improve the multinomial logistic regression’s ROC‑AUC.<div class='note'>fix: Applying log1p to the three highly skewed numeric features, standardizing, and dropping redundant collinear features will improve a multinomial logistic regression’s ROC‑AUC.</div><div class='note'>Linear models benefit from approximately normal inputs and reduced multicollinearity; the log transform makes the skewed columns more Gaussian, while keeping only one feature from each near‑perfectly collinear group lowers variance without losing predictive information.</div></td><td class='num'>0.9345 ± 0.0166</td><td class='num'>+0.0152</td><td class='num'>0.089</td><td><span class='keep'>KEEP</span><div class='note'>significant improvement; better on 8/10 folds</div></td></tr><tr><td>2.0</td><td class='hyp'>Adding a PCA step (explaining ~95 % variance) after scaling will reduce collinearity and over‑fitting, improving the ridge‑regularised multinomial logistic regression’s AUC.<div class='note'>Tree models already handle collinearity, but linear models benefit from a compact orthogonal basis; the current data are highly collinear, so PCA should give a more stable representation for the logistic regression.</div></td><td class='num'>0.8366 ± 0.0261</td><td class='num'>-0.0978</td><td class='num'>1.000</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 0/10 folds</div></td></tr><tr><td>3.0</td><td class='hyp'>Replace the current LightGBM model with one that uses stronger regularisation (max_depth=5, min_child_samples=30, lambda_l2=1.0).<div class='note'>Limiting tree depth, requiring more samples per leaf, and adding L2 penalty should curb over‑fitting on the tiny 507‑row dataset, which is expected to raise the OVR‑AUC.</div></td><td class='num'>0.9182 ± 0.0215</td><td class='num'>-0.0162</td><td class='num'>0.889</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 2/10 folds</div></td></tr><tr><td>4.0</td><td class='hyp'>Replace the logistic‑regression model with a LightGBM classifier while dropping all but one feature from each identified collinear group.<div class='note'>Tree ensembles benefit from fewer redundant splits; removing collinear duplicates should reduce variance and improve OVR‑AUC, and LightGBM’s ability to handle raw numeric data lets us keep the pipeline simple.</div></td><td class='num'>0.9179 ± 0.0200</td><td class='num'>-0.0165</td><td class='num'>0.912</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 2/10 folds</div></td></tr><tr><td>5.0</td><td class='hyp'>Replace the logistic‑regression model with a default CatBoost multiclass classifier while keeping the existing log‑transform and feature‑dropping preprocessing.<div class='note'>CatBoost is a gradient‑boosting library that often yields higher AUC on small, fully numeric tabular data and can model complex interactions that a linear model cannot, so swapping to it may improve performance.</div></td><td class='num'>0.9221 ± 0.0193</td><td class='num'>-0.0124</td><td class='num'>0.867</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 2/10 folds</div></td></tr></table><p class='note'>p: one-sided corrected paired t-test across the 5 folds x 2 repeats (Nadeau &amp; Bengio); a change is kept only if it improves the mean and p is below the threshold.</p>
+<h2>Final model</h2><p><b>iter1_fix1</b>: CV 0.9345 ± 0.0166 (folds: 0.9452  0.9080  0.9357  0.9494  0.9326  0.9336  0.9641  0.9290  0.9066  0.9405)</p><p>Submission: <code>submission.csv</code> (refit on all 634 labelled rows after the holdout was scored).</p><details><summary>pipeline.py</summary><pre><code>&quot;&quot;&quot;Experiment 1 – Multinomial Logistic Regression with preprocessing.
+
+Key steps:
+1. Log‑transform three strongly skewed numeric columns.
+2. Remove redundant features from identified collinear groups.
+3. Impute missing numeric values (median) and standard‑scale.
+4. Fit a multinomial LogisticRegression (L2 regularisation).
+
+All preprocessing lives inside the returned estimator, satisfying the
+framework’s requirements.
+&quot;&quot;&quot;
+
+from typing import Dict, Any
+
+import numpy as np
+import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+
+class LogTransformer(BaseEstimator, TransformerMixin):
+    &quot;&quot;&quot;Log‑transform selected columns of a pandas DataFrame.
+
+    Parameters
+    ----------
+    columns : list[str]
+        Column names to which np.log1p will be applied.
+    &quot;&quot;&quot;
+
+    def __init__(self, columns):
+        self.columns = columns
+
+    def fit(self, X, y=None):
+        # No fitting needed; just keep column list.
+        return self
+
+    def transform(self, X):
+        # Expect a DataFrame; if not, raise a clear error.
+        if not isinstance(X, pd.DataFrame):
+            raise TypeError(
+                &quot;LogTransformer expects a pandas DataFrame, got &quot;
+                f&quot;{type(X)}. Ensure it is placed before any transformer that &quot;
+                &quot;converts to a numpy array.&quot;
+            )
+        X = X.copy()
+        for col in self.columns:
+            if col in X.columns:
+                # np.log1p works for non‑negative values; data are positive.
+                X[col] = np.log1p(X[col].astype(float))
+        return X
+
+
+def build_pipeline(task: Dict[str, Any]):
+    &quot;&quot;&quot;
+    Build an unfitted scikit‑learn compatible estimator for the given task.
+
+    Parameters
+    ----------
+    task : dict
+        Must contain:
+        - &quot;columns&quot;: dict with key &quot;numeric&quot; listing numeric feature names.
+        - &quot;seed&quot;: int, random seed.
+        - &quot;task_type&quot;: &quot;classification&quot; (multiclass) or &quot;regression&quot;.
+
+    Returns
+    -------
+    sklearn.pipeline.Pipeline
+        Unfitted pipeline ready for .fit(X, y).
+    &quot;&quot;&quot;
+    cols = task[&quot;columns&quot;]
+    numeric_all = cols.get(&quot;numeric&quot;, [])
+
+    # ------------------------------------------------------------------
+    # 1. Drop redundant collinear features
+    # ------------------------------------------------------------------
+    # Identified collinear groups (keep the first listed feature):
+    #   (CIRCULARITY, MAX_LENGTH_RECTANGULARITY) -&gt; keep CIRCULARITY
+    #   (SCATTER_RATIO, ELONGATEDNESS, PR.AXIS_RECTANGULARITY,
+    #    SCALED_VARIANCE_MINOR) -&gt; keep SCALED_VARIANCE_MINOR
+    drop_features = {
+        &quot;MAX_LENGTH_RECTANGULARITY&quot;,
+        &quot;ELONGATEDNESS&quot;,
+        &quot;PR.AXIS_RECTANGULARITY&quot;,
+        &quot;SCATTER_RATIO&quot;,
+    }
+    numeric_selected = [c for c in numeric_all if c not in drop_features]
+
+    # ------------------------------------------------------------------
+    # 2. Columns that need a log transform
+    # ------------------------------------------------------------------
+    log_columns = [
+        &quot;PR.AXIS_ASPECT_RATIO&quot;,
+        &quot;MAX_LENGTH_ASPECT_RATIO&quot;,
+        &quot;SKEWNESS_ABOUT_MAJOR&quot;,
+    ]
+
+    # ------------------------------------------------------------------
+    # 3. Numeric preprocessing pipeline (after log transform)
+    # ------------------------------------------------------------------
+    numeric_pipe = Pipeline(
+        steps=[
+            (&quot;impute&quot;, SimpleImputer(strategy=&quot;median&quot;)),
+            (&quot;scale&quot;, StandardScaler()),
+        ]
+    )
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            (&quot;num&quot;, numeric_pipe, numeric_selected),
+        ],
+        remainder=&quot;drop&quot;,
+    )
+
+    # ------------------------------------------------------------------
+    # 4. Model – multinomial logistic regression with L2 regularisation
+    # ------------------------------------------------------------------
+    model = LogisticRegression(
+        multi_class=&quot;multinomial&quot;,
+        solver=&quot;lbfgs&quot;,
+        C=1.0,
+        max_iter=1000,
+        n_jobs=1,
+        random_state=task.get(&quot;seed&quot;, 0),
+    )
+
+    # ------------------------------------------------------------------
+    # 5. Assemble full pipeline
+    # ------------------------------------------------------------------
+    pipeline = Pipeline(
+        steps=[
+            (&quot;log_transform&quot;, LogTransformer(columns=log_columns)),
+            (&quot;preprocess&quot;, preprocessor),
+            (&quot;model&quot;, model),
+        ]
+    )
+
+    return pipeline
+</code></pre></details>
+<h2>How the scores were protected</h2><ul><li>The holdout (127 rows) was carved off before any modelling; its labels never entered a sandbox. It was scored 1 time(s).</li><li>All candidates were compared on the same fixed folds (5 folds x 2 repeats, random split); a change was kept only if it improved the mean and a corrected paired t-test across the folds was significant, so noise-level gains were reverted.</li><li>Pipelines ran in the 'docker' executor (Docker: no network, read-only filesystem, CPU/RAM limits); scores were computed outside the sandbox from the harness's own label copy.</li><li>The LLM saw only column names and aggregate statistics of the dev rows, never individual rows.</li></ul>
+<h2>LLM usage</h2><p>7 live calls (37,664 tokens), 0 replayed from cache, 0 provider errors. Models: groq:openai/gpt-oss-120b.</p>
+<h2>Reproducibility</h2><p class='note'>Sandbox libraries: catboost 1.2.8, lightgbm 4.6.0, numpy 2.3.5, pandas 2.3.3, scikit-learn 1.7.2, scipy 1.16.3, xgboost 3.1.2. Every LLM reply is cached; re-running the same data with <code>--cache-mode replay</code> reproduces this run without API calls.</p>
+<h2>Limitations</h2><ul><li>The holdout has 127 rows, so its 95% interval is 0.051 wide; differences smaller than that are not resolvable.</li><li>The agent explores a handful of ideas on a free-tier LLM; it is not an exhaustive search.</li></ul>
+</main></body></html>

@@ -20,6 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 bench = ["flaml[automl]>=2.3"]
+app = ["streamlit>=1.40", "altair>=5.0"]
 
 [project.scripts]
 dsagent = "dsagent.cli:main"

@@ -34,4 +34,5 @@ DEFAULT_LIMITS = Limits()
 
 # Bumped whenever the agent's behaviour changes, so benchmark results from different versions are not mixed.
 # 1: free choice of the next idea (week 4a). 2: works through the plan in order; a non-tree model early.
+# (2 also covers the later fix that counts LLM tokens per run; it changed no decisions.)
 AGENT_VERSION = 2

@@ -16,3 +16,4 @@ cache/
 .env
 bench/data/
 bench/runs/
+space_build/

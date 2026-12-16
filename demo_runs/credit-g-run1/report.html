@@ -1,0 +1,137 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Analysis Agent report: class</title><style>
+:root{color-scheme:light;--bg:#ffffff;--panel:#f7f7f5;--text:#191919;--muted:#666666;--line:#e3e3e0;
+--s1:#257de0;--neutral:#9c9c9c;--crit:#dc3c3d;--warn:#b07800;--good:#0a8a1f;--code:#f2f2ef}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--panel:#222222;--text:#efefef;
+--muted:#9c9c9c;--line:#383838;--s1:#338ced;--neutral:#7a7a7a;--crit:#eb6263;--warn:#fbb315;--good:#0aac23;
+--code:#262626}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
+font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}h3{font-size:15px;margin:20px 0 8px}
+.sub{color:var(--muted);margin:0 0 20px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--panel);border-radius:10px;padding:14px 16px}.tile .k{color:var(--muted);font-size:13px}
+.tile .v{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.tile .d{color:var(--muted);font-size:13px}
+.note{color:var(--muted);font-size:13px}.summary{background:var(--panel);border-radius:10px;padding:14px 16px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}td.hyp{width:44%}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:9px;border:1px solid currentColor;white-space:nowrap}
+.critical{color:var(--crit)}.warning{color:var(--warn)}.info{color:var(--muted)}.keep{color:var(--good)}
+.revert{color:var(--muted)}.failed,.rejected{color:var(--crit)}
+ul{padding-left:20px}li{margin:3px 0}pre{background:var(--code);padding:14px;border-radius:8px;overflow:auto;font-size:13px}
+details summary{cursor:pointer;color:var(--s1)}.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--line);stroke-width:1}.chart .ref{stroke:var(--neutral);stroke-width:1.5;stroke-dasharray:5 4}
+.chart .tick{fill:var(--muted);font-size:12px}.chart .val{fill:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+.chart .bar{fill:var(--s1)}.chart .best{fill:none;stroke:var(--s1);stroke-width:2}
+.chart .kept{fill:var(--s1);stroke:var(--bg);stroke-width:2}.chart .reverted{fill:var(--bg);stroke:var(--neutral);stroke-width:2}
+.chart .failed{stroke:var(--crit);stroke-width:2;fill:none}.chart .hit{fill:transparent}
+.chart .pt:hover .bar,.chart .pt:hover .kept{opacity:.8}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--muted);margin:4px 0 6px}.legend span{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%}.sw.kept{background:var(--s1)}
+.sw.reverted{border:2px solid var(--neutral)}.sw.bestline{width:18px;height:0;border-top:2px solid var(--s1);border-radius:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Predicting class</h1>
+<p class="sub">Data Analysis Agent report · run agent1-20261214-153917 · 2026-12-14 15:42</p>
+<div class="tiles"><div class="tile"><div class="k">Starting point (CV)</div><div class="v">0.7246</div><div class="d">baseline_lightgbm</div></div><div class="tile"><div class="k">Final pipeline (CV roc_auc)</div><div class="v">0.7535</div><div class="d">iter1, +0.0289 vs start</div></div><div class="tile"><div class="k">Holdout (150 untouched rows)</div><div class="v">0.7513</div><div class="d">95% CI 0.6576 to 0.8329</div></div><div class="tile"><div class="k">Experiments</div><div class="v">5 scored</div><div class="d">5 ideas, 1 kept</div></div></div><p class="note"><span class="badge keep">consistent</span> CV score is inside the holdout's 95% interval.</p>
+<h2>Summary</h2><div class='summary'><p>Starting from baseline_lightgbm (roc_auc 0.7246 in cross-validation, 5 folds x 2 repeats), the agent evaluated 5 candidate pipelines from 5 ideas and kept 1. The largest gain came from: Replace the LightGBM model with a logistic regression that uses one‑hot encoded categoricals, applies a log‑transform to credit_amount, and standard‑scales the remaining numeric features (+0.0289). The final pipeline, iter1, scores 0.7535 ± 0.0387 in CV. On the untouched holdout of 150 rows it scores 0.7513 (95% CI 0.6576 to 0.8329). The CV score lies inside the holdout&#x27;s confidence interval, so there is no sign of overfitting to the validation folds.</p><p class='note'>generated from the run data</p></div>
+<h2>Data</h2><table><tr><th>Task</th><td>binary (classes: bad, good)</td></tr><tr><th>Metric</th><td>roc_auc (higher is better)</td></tr><tr><th>Rows</th><td>600 dev (cross-validated) + 150 holdout + 250 unlabelled test</td></tr><tr><th>Split</th><td>random, 5 folds x 2 repeats, seed 43</td></tr><tr><th>Features</th><td>7 numeric, 13 categorical, 0 date, 0 text; ignored: row_id</td></tr></table><h3>Automatic data checks</h3><ul><li><span class="badge info">info</span> test rows look like training rows (adversarial AUC 0.51)</li><li><span class="badge info">info</span> &#x27;credit_amount&#x27; has 3.0% extreme outliers (beyond 3 IQR); consider clipping or robust scaling</li><li><span class="badge info">info</span> &#x27;credit_amount&#x27; is strongly skewed (skew 2.1); a log/quantile transform may help linear models</li><li><span class="badge info">info</span> only 600 dev rows: prefer simpler or strongly regularized models; fold scores will be noisy</li><li><span class="badge info">info</span> features with almost no signal on their own (may still help in interactions): installment_commitment, residence_since, foreign_worker, existing_credits, num_dependents, own_telephone, other_parties, personal_status</li></ul><h3>Single-feature signal</h3><p class='note'>univariate AUC of each feature on its own (0.5 = no signal). Interactions are not captured.</p><svg viewBox="0 0 760 368" class="chart" role="img" aria-label="single-feature signal"><g class="pt"><title>checking_status (categorical): 0.6855</title><text x="162" y="19" class="tick" text-anchor="end">checking_status</text><rect x="170" y="8" width="192.9" height="15" rx="4" class="bar"/><text x="368.9" y="19" class="val">0.685</text></g><g class="pt"><title>credit_history (categorical): 0.6155</title><text x="162" y="43" class="tick" text-anchor="end">credit_history</text><rect x="170" y="32" width="120.1" height="15" rx="4" class="bar"/><text x="296.1" y="43" class="val">0.616</text></g><g class="pt"><title>duration (numeric): 0.6094</title><text x="162" y="67" class="tick" text-anchor="end">duration</text><rect x="170" y="56" width="113.8" height="15" rx="4" class="bar"/><text x="289.8" y="67" class="val">0.609</text></g><g class="pt"><title>property_magnitude (categorical): 0.5761</title><text x="162" y="91" class="tick" text-anchor="end">property_magnitude</text><rect x="170" y="80" width="79.1" height="15" rx="4" class="bar"/><text x="255.1" y="91" class="val">0.576</text></g><g class="pt"><title>employment (categorical): 0.5748</title><text x="162" y="115" class="tick" text-anchor="end">employment</text><rect x="170" y="104" width="77.8" height="15" rx="4" class="bar"/><text x="253.8" y="115" class="val">0.575</text></g><g class="pt"><title>age (numeric): 0.5716</title><text x="162" y="139" class="tick" text-anchor="end">age</text><rect x="170" y="128" width="74.5" height="15" rx="4" class="bar"/><text x="250.5" y="139" class="val">0.572</text></g><g class="pt"><title>housing (categorical): 0.5713</title><text x="162" y="163" class="tick" text-anchor="end">housing</text><rect x="170" y="152" width="74.2" height="15" rx="4" class="bar"/><text x="250.2" y="163" class="val">0.571</text></g><g class="pt"><title>savings_status (categorical): 0.5712</title><text x="162" y="187" class="tick" text-anchor="end">savings_status</text><rect x="170" y="176" width="74.0" height="15" rx="4" class="bar"/><text x="250.0" y="187" class="val">0.571</text></g><g class="pt"><title>purpose (categorical): 0.5583</title><text x="162" y="211" class="tick" text-anchor="end">purpose</text><rect x="170" y="200" width="60.6" height="15" rx="4" class="bar"/><text x="236.6" y="211" class="val">0.558</text></g><g class="pt"><title>credit_amount (numeric): 0.5546</title><text x="162" y="235" class="tick" text-anchor="end">credit_amount</text><rect x="170" y="224" width="56.8" height="15" rx="4" class="bar"/><text x="232.8" y="235" class="val">0.555</text></g><g class="pt"><title>job (categorical): 0.5334</title><text x="162" y="259" class="tick" text-anchor="end">job</text><rect x="170" y="248" width="34.7" height="15" rx="4" class="bar"/><text x="210.7" y="259" class="val">0.533</text></g><g class="pt"><title>other_payment_plans (categorical): 0.5247</title><text x="162" y="283" class="tick" text-anchor="end">other_payment_plans</text><rect x="170" y="272" width="25.7" height="15" rx="4" class="bar"/><text x="201.7" y="283" class="val">0.525</text></g><g class="pt"><title>installment_commitment (numeric): 0.5160</title><text x="162" y="307" class="tick" text-anchor="end">installment_commitment</text><rect x="170" y="296" width="16.6" height="15" rx="4" class="bar"/><text x="192.6" y="307" class="val">0.516</text></g><g class="pt"><title>residence_since (numeric): 0.5150</title><text x="162" y="331" class="tick" text-anchor="end">residence_since</text><rect x="170" y="320" width="15.6" height="15" rx="4" class="bar"/><text x="191.6" y="331" class="val">0.515</text></g><g class="pt"><title>foreign_worker (categorical): 0.5149</title><text x="162" y="355" class="tick" text-anchor="end">foreign_worker</text><rect x="170" y="344" width="15.5" height="15" rx="4" class="bar"/><text x="191.5" y="355" class="val">0.515</text></g></svg><h3>Target distribution (dev rows)</h3><svg viewBox="0 0 760 56" class="chart" role="img" aria-label="classes"><g class="pt"><title>bad: 180 rows (30.0%)</title><text x="162" y="19" class="tick" text-anchor="end">bad</text><rect x="170" y="8" width="156.0" height="15" rx="4" class="bar"/><text x="332.0" y="19" class="val">30.0%</text></g><g class="pt"><title>good: 420 rows (70.0%)</title><text x="162" y="43" class="tick" text-anchor="end">good</text><rect x="170" y="32" width="364.0" height="15" rx="4" class="bar"/><text x="540.0" y="43" class="val">70.0%</text></g></svg>
+<h2>Analysis and plan</h2><p class='note'>Written by groq:openai/gpt-oss-120b after reading the data checks, before any experiment. This is the model's reading of the checks: it was not verified against the data, so rely on the automatic checks above where the two differ.</p><h3>The model's findings</h3><ul><li>Several categorical variables (checking_status, credit_history, employment, housing, savings_status, purpose) show relatively high univariate AUC (≈0.55‑0.69), indicating they carry strong predictive signal.</li><li>The numeric feature <b>credit_amount</b> is heavily right‑skewed (skew ≈ 2.1) with ~3 % extreme outliers; a log or robust scaling can make it more linear‑friendly.</li><li>The dataset is very small (600 rows) and moderately imbalanced (30 % “bad”), so models that over‑fit easily need strong regularisation or simpler representations.</li><li>A handful of features (installment_commitment, residence_since, foreign_worker, existing_credits, num_dependents, own_telephone, other_parties, personal_status) have almost no individual signal and may mainly add noise.</li><li>Tree ensembles (e.g., LightGBM) already achieve a solid baseline (AUC ≈ 0.72), but they are insensitive to monotonic transforms of single numeric features, so any scaling should be reserved for linear‑type models.</li></ul><h3>Ranked ideas</h3><p class='note'>The experiments worked through these in order. </p><ol><li><b>Logistic regression with one‑hot encoded categoricals and a log‑transformed credit_amount (plus standard scaling of other numerics).</b> *Reason:* Linear models can excel on small, mostly additive data; the log transform addresses the strong skew of credit_amount and may boost signal from the high‑AUC categorical features.</li><li><b>Ridge‑penalised linear model (RidgeClassifier) using the same one‑hot + log‑scaled features.</b> *Reason:* L2 regularisation mitigates over‑fitting on the tiny sample while still leveraging the strong univariate predictors.</li><li><b>CatBoost classifier with native categorical handling (no explicit encoding).</b> *Reason:* CatBoost’s ordered boosting often extracts more information from categorical variables than LightGBM, potentially improving AUC without extra preprocessing.</li><li><b>LightGBM with class‑weighting (e.g., <code>scale_pos_weight = (n_negative / n_positive)</code>) or <code>is_unbalance=True</code>.</b> *Reason:* Adjusting for the 30 % “bad” class can help the tree model focus on the minority class, often raising AUC on imbalanced data.</li><li><b>LightGBM after removing the low‑signal features listed in the findings.</b> *Reason:* Dropping noisy columns reduces dimensionality and variance, which is valuable given only 600 training rows.</li><li><b>LightGBM with stronger regularisation (<code>lambda_l1</code> and/or <code>lambda_l2</code> increased, and/or <code>max_depth</code> reduced).</b> *Reason:* Tightening regularisation curbs over‑fitting on the small dataset and can improve generalisation.</li><li><b>LightGBM with target (mean) encoding for the higher‑cardinality categorical <code>purpose</code> (10 levels).</b> *Reason:* Target encoding can capture subtle risk differences across purposes that one‑hot may dilute, especially when the variable has moderate signal.</li><li><b>LightGBM with bagging/subsampling (<code>bagging_fraction</code> ≈ 0.7, <code>bagging_freq</code> = 1).</b> *Reason:* Random sub‑sampling of rows per iteration adds variance reduction, which is helpful when the training set is limited.</li></ol>
+<h2>Experiments</h2><div class="legend"><span><i class="sw kept"></i>kept</span><span><i class="sw reverted"></i>reverted</span><span><i class="sw bestline"></i>best so far</span><span>× failed / rejected</span></div><svg viewBox="0 0 760 330" class="chart" role="img" aria-label="CV score of every experiment"><line x1="64" x2="736" y1="233.6" y2="233.6" class="grid"/><text x="56" y="237.6" class="tick" text-anchor="end">0.72</text><line x1="64" x2="736" y1="187.0" y2="187.0" class="grid"/><text x="56" y="191.0" class="tick" text-anchor="end">0.73</text><line x1="64" x2="736" y1="140.4" y2="140.4" class="grid"/><text x="56" y="144.4" class="tick" text-anchor="end">0.74</text><line x1="64" x2="736" y1="93.7" y2="93.7" class="grid"/><text x="56" y="97.7" class="tick" text-anchor="end">0.75</text><line x1="64" x2="736" y1="47.1" y2="47.1" class="grid"/><text x="56" y="51.1" class="tick" text-anchor="end">0.76</text><line x1="64" x2="736" y1="212.0" y2="212.0" class="ref"/><text x="70" y="228.0" class="tick">start: baseline_lightgbm 0.7246</text><path d="M64,212.0H131.2V77.4H736" class="best"/><g class="pt"><circle cx="131.2" cy="77.4" r="12" class="hit"><title>1.0 KEEP - 0.7535
+Replace the LightGBM model with a logistic regression that uses one‑hot encoded categoricals, applies a log‑transform to credit_amount, and standard‑scales the remaining numeric features.</title></circle><circle cx="131.2" cy="77.4" r="5" class="kept"><title>1.0 KEEP - 0.7535
+Replace the LightGBM model with a logistic regression that uses one‑hot encoded categoricals, applies a log‑transform to credit_amount, and standard‑scales the remaining numeric features.</title></circle></g><g class="pt"><circle cx="265.6" cy="90.0" r="12" class="hit"><title>2.0 REVERT - 0.7508
+Replace the LogisticRegression model with a Ridge‑penalised linear classifier (RidgeClassifier wrapped to provide predict_proba) while keeping the same one‑hot + log‑scaled preprocessing.</title></circle><circle cx="265.6" cy="90.0" r="5" class="reverted"><title>2.0 REVERT - 0.7508
+Replace the LogisticRegression model with a Ridge‑penalised linear classifier (RidgeClassifier wrapped to provide predict_proba) while keeping the same one‑hot + log‑scaled preprocessing.</title></circle></g><g class="pt"><circle cx="400.0" cy="57.0" r="12" class="hit"><title>3.0 REVERT - 0.7579
+Replace the logistic‑regression model with a CatBoost classifier that receives the raw categorical columns (no one‑hot encoding) while still log‑transforming credit_amount and standard‑scaling the remaining numerics.</title></circle><circle cx="400.0" cy="57.0" r="5" class="reverted"><title>3.0 REVERT - 0.7579
+Replace the logistic‑regression model with a CatBoost classifier that receives the raw categorical columns (no one‑hot encoding) while still log‑transforming credit_amount and standard‑scaling the remaining numerics.</title></circle></g><g class="pt"><circle cx="534.4" cy="205.8" r="12" class="hit"><title>4.0 REVERT - 0.7260
+Replace the logistic‑regression model with a LightGBM classifier that uses class‑weighting (is_unbalance=True) to better handle the 30 % “bad” class.</title></circle><circle cx="534.4" cy="205.8" r="5" class="reverted"><title>4.0 REVERT - 0.7260
+Replace the logistic‑regression model with a LightGBM classifier that uses class‑weighting (is_unbalance=True) to better handle the 30 % “bad” class.</title></circle></g><g class="pt"><circle cx="668.8" cy="237.0" r="12" class="hit"><title>5.0 REVERT - 0.7193
+Switch to a LightGBM classifier and drop the low‑signal features identified in the data profile.</title></circle><circle cx="668.8" cy="237.0" r="5" class="reverted"><title>5.0 REVERT - 0.7193
+Switch to a LightGBM classifier and drop the low‑signal features identified in the data profile.</title></circle></g><text x="131.2" y="298" class="tick" text-anchor="middle">1.0</text><text x="265.6" y="298" class="tick" text-anchor="middle">2.0</text><text x="400.0" y="298" class="tick" text-anchor="middle">3.0</text><text x="534.4" y="298" class="tick" text-anchor="middle">4.0</text><text x="668.8" y="298" class="tick" text-anchor="middle">5.0</text><text x="64" y="324" class="tick">attempts in order →  (× = failed or rejected, not scored)</text><text x="64" y="14" class="tick">CV roc_auc (mean over folds)</text></svg><table><tr><th>#</th><th>Hypothesis</th><th>CV mean ± std</th><th>Δ vs best</th><th>p</th><th>Decision</th></tr><tr><td>baseline_dummy</td><td>baseline</td><td class='num'>0.5000 ± 0.0000</td><td></td><td></td><td class='keep'></td></tr><tr><td>baseline_lightgbm</td><td>baseline</td><td class='num'>0.7246 ± 0.0288</td><td></td><td></td><td class='keep'>start</td></tr><tr><td>1.0</td><td class='hyp'>Replace the LightGBM model with a logistic regression that uses one‑hot encoded categoricals, applies a log‑transform to credit_amount, and standard‑scales the remaining numeric features.<div class='note'>Linear models can perform well on small, mostly additive data; the strong skew of credit_amount is mitigated by a log‑transform, while one‑hot encoding preserves the predictive power of high‑AUC categorical variables.</div></td><td class='num'>0.7535 ± 0.0387</td><td class='num'>+0.0289</td><td class='num'>0.093</td><td><span class='keep'>KEEP</span><div class='note'>significant improvement; better on 7/10 folds</div></td></tr><tr><td>2.0</td><td class='hyp'>Replace the LogisticRegression model with a Ridge‑penalised linear classifier (RidgeClassifier wrapped to provide predict_proba) while keeping the same one‑hot + log‑scaled preprocessing.<div class='note'>The RidgeClassifier’s stronger L2 regularisation should curb over‑fitting on the tiny 600‑row dataset, potentially improving AUC without altering the proven feature engineering.</div></td><td class='num'>0.7508 ± 0.0368</td><td class='num'>-0.0027</td><td class='num'>0.758</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 4/10 folds</div></td></tr><tr><td>3.0</td><td class='hyp'>Replace the logistic‑regression model with a CatBoost classifier that receives the raw categorical columns (no one‑hot encoding) while still log‑transforming credit_amount and standard‑scaling the remaining numerics.<div class='note'>CatBoost’s ordered boosting and built‑in handling of categorical features often extracts richer interactions than linear models, especially on small tabular data where many predictive signals are categorical.</div></td><td class='num'>0.7579 ± 0.0307</td><td class='num'>+0.0044</td><td class='num'>0.322</td><td><span class='revert'>REVERT</span><div class='note'>not significant; better on 7/10 folds</div></td></tr><tr><td>4.0</td><td class='hyp'>Replace the logistic‑regression model with a LightGBM classifier that uses class‑weighting (is_unbalance=True) to better handle the 30 % “bad” class.<div class='note'>Tree‑based models can capture non‑linear interactions among the many categorical features, and applying class‑weighting should focus learning on the minority “bad” class, which is expected to raise ROC‑AUC on this imbalanced dataset.</div></td><td class='num'>0.7260 ± 0.0328</td><td class='num'>-0.0275</td><td class='num'>0.915</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 1/10 folds</div></td></tr><tr><td>5.0</td><td class='hyp'>Switch to a LightGBM classifier and drop the low‑signal features identified in the data profile.<div class='note'>LightGBM can model non‑linear interactions without one‑hot encoding, and removing columns that show little predictive power should reduce variance and over‑fitting given only 600 training rows.</div></td><td class='num'>0.7193 ± 0.0267</td><td class='num'>-0.0342</td><td class='num'>0.966</td><td><span class='revert'>REVERT</span><div class='note'>no improvement; better on 1/10 folds</div></td></tr></table><p class='note'>p: one-sided corrected paired t-test across the 5 folds x 2 repeats (Nadeau &amp; Bengio); a change is kept only if it improves the mean and p is below the threshold.</p>
+<h2>Final model</h2><p><b>iter1</b>: CV 0.7535 ± 0.0387 (folds: 0.7153  0.8009  0.7401  0.7612  0.7768  0.7454  0.8148  0.7751  0.7252  0.6802)</p><p>Submission: <code>submission.csv</code> (refit on all 750 labelled rows after the holdout was scored).</p><details><summary>pipeline.py</summary><pre><code>&quot;&quot;&quot;Logistic regression baseline with one‑hot encoded categoricals,
+log‑transformed credit_amount and standard‑scaled remaining numerics.
+
+All preprocessing is encapsulated inside the returned estimator so that
+fit/transform statistics are computed only on the training folds.
+&quot;&quot;&quot;
+
+from typing import Any, Dict
+
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+
+
+def build_pipeline(task: Dict[str, Any]):
+    &quot;&quot;&quot;
+    Build an unfitted scikit‑learn compatible estimator for binary classification.
+
+    Parameters
+    ----------
+    task : dict
+        Must contain the keys:
+        - &quot;columns&quot;: dict with keys &quot;numeric&quot;, &quot;categorical&quot;, &quot;datetime&quot;, &quot;text&quot;
+        - &quot;seed&quot;: int, random seed
+        - &quot;task_type&quot;: &quot;classification&quot; (binary in this competition)
+
+    Returns
+    -------
+    sklearn.pipeline.Pipeline
+        Unfitted pipeline ready to be fit on (X, y).
+    &quot;&quot;&quot;
+    cols = task[&quot;columns&quot;]
+    numeric_cols = list(cols.get(&quot;numeric&quot;, []))
+    categorical_cols = list(cols.get(&quot;categorical&quot;, []))
+
+    # Column to be log‑transformed (present in the numeric list)
+    credit_amount_col = &quot;credit_amount&quot;
+    if credit_amount_col not in numeric_cols:
+        raise ValueError(f&quot;Expected column &#x27;{credit_amount_col}&#x27; in numeric columns.&quot;)
+
+    # Remaining numeric columns after removing the one we log‑transform
+    other_numeric_cols = [c for c in numeric_cols if c != credit_amount_col]
+
+    # Transformer for the log‑scaled credit_amount (use log1p to be safe)
+    log_transformer = FunctionTransformer(
+        func=lambda x: np.log1p(x.astype(float)),
+        validate=False,
+    )
+
+    # Build the ColumnTransformer
+    preprocessor = ColumnTransformer(
+        transformers=[
+            (&quot;log_credit&quot;, log_transformer, [credit_amount_col]),
+            (&quot;num&quot;, StandardScaler(), other_numeric_cols),
+            (
+                &quot;cat&quot;,
+                OneHotEncoder(handle_unknown=&quot;ignore&quot;, sparse_output=False),
+                categorical_cols,
+            ),
+        ],
+        remainder=&quot;drop&quot;,
+    )
+
+    # Logistic regression (use liblinear for small data, but lbfgs works with dense data)
+    model = LogisticRegression(
+        penalty=&quot;l2&quot;,
+        C=1.0,
+        solver=&quot;lbfgs&quot;,
+        max_iter=1000,
+        n_jobs=1,
+        random_state=task[&quot;seed&quot;],
+    )
+
+    # Assemble final pipeline
+    pipeline = Pipeline([(&quot;preprocess&quot;, preprocessor), (&quot;model&quot;, model)])
+
+    return pipeline
+</code></pre></details>
+<h2>How the scores were protected</h2><ul><li>The holdout (150 rows) was carved off before any modelling; its labels never entered a sandbox. It was scored 1 time(s).</li><li>All candidates were compared on the same fixed folds (5 folds x 2 repeats, random split); a change was kept only if it improved the mean and a corrected paired t-test across the folds was significant, so noise-level gains were reverted.</li><li>Pipelines ran in the 'docker' executor (Docker: no network, read-only filesystem, CPU/RAM limits); scores were computed outside the sandbox from the harness's own label copy.</li><li>The LLM saw only column names and aggregate statistics of the dev rows, never individual rows.</li></ul>
+<h2>LLM usage</h2><p>6 live calls (27,845 tokens), 0 replayed from cache, 0 provider errors. Models: groq:openai/gpt-oss-120b.</p>
+<h2>Reproducibility</h2><p class='note'>Sandbox libraries: catboost 1.2.8, lightgbm 4.6.0, numpy 2.3.5, pandas 2.3.3, scikit-learn 1.7.2, scipy 1.16.3, xgboost 3.1.2. Every LLM reply is cached; re-running the same data with <code>--cache-mode replay</code> reproduces this run without API calls.</p>
+<h2>Limitations</h2><ul><li>The holdout has 150 rows, so its 95% interval is 0.175 wide; differences smaller than that are not resolvable.</li><li>The agent explores a handful of ideas on a free-tier LLM; it is not an exhaustive search.</li></ul>
+</main></body></html>

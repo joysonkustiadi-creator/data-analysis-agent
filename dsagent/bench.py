@@ -320,12 +320,34 @@ def _fmt(v: Optional[float]) -> str:
     return "-" if v is None or (isinstance(v, float) and math.isnan(v)) else f"{v:.4f}"
 
 
+def _run_usage(bench_dir: Path, result: dict) -> Optional[dict]:
+    """Live LLM calls and tokens of one run, from its own run.db. Result files written before this
+    fix stored a running total across the runs of one `bench agent` session, so run.db is used."""
+    import re
+    import sqlite3
+
+    parts = re.split(r"[\\/]+", result.get("run_dir", ""))
+    db = Path(bench_dir) / "runs" / parts[-2] / parts[-1] / "run.db" if len(parts) >= 2 else None
+    if not db or not db.exists():
+        return None
+    con = sqlite3.connect(db)
+    try:
+        calls, tokens = con.execute(
+            "SELECT COUNT(*), COALESCE(SUM(input_tokens + output_tokens), 0) FROM llm_calls "
+            "WHERE (error IS NULL OR error = '') AND COALESCE(cached, 0) = 0").fetchone()
+    finally:
+        con.close()
+    return {"llm_live_calls": int(calls), "llm_tokens": int(tokens)}
+
+
 def collect(bench_dir: Path) -> list[dict]:
     rows = []
     for name in prepared(bench_dir):
         res = Path(bench_dir) / "results" / name
         base = _read_json(res / "baselines.json") if (res / "baselines.json").exists() else {}
         agents = [_read_json(p) for p in sorted(res.glob("agent_*.json")) if not p.name.endswith(".incomplete.json")]
+        for a in agents:
+            a.update(_run_usage(bench_dir, a) or {})
         rows.append({"dataset": name, "meta": _read_json(Path(bench_dir) / "data" / name / "meta.json"),
                      "base": base, "agents": agents})
     return rows
@@ -373,8 +395,8 @@ def write_results(bench_dir: Path) -> Path:
               f"- Agent vs default LightGBM: {tally['lgbm'][0]} better, {tally['lgbm'][1]} tied, {tally['lgbm'][2]} worse",
               f"- Agent vs FLAML: {tally['flaml'][0]} better, {tally['flaml'][1]} tied, {tally['flaml'][2]} worse"]
     if tokens:
-        lines.append(f"- Per agent run: {np.mean(tokens):,.0f} LLM tokens and {np.mean(minutes):.0f} minutes on average "
-                     "(free tiers, laptop CPU)")
+        lines.append(f"- Per agent run: {np.mean(tokens):,.0f} LLM tokens on average ({sum(tokens):,} in total) and "
+                     f"a median of {np.median(minutes):.1f} minutes (free tiers, laptop CPU)")
     lines += ["", "## Per run", "",
               "| Dataset | Run | Start CV | Best CV | Holdout | Test | Kept / evals | Stop | Final pipeline |",
               "|---|---|---|---|---|---|---|---|---|"]
